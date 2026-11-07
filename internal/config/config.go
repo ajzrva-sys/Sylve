@@ -17,6 +17,7 @@ import (
 	"reflect"
 	"runtime"
 	"strings"
+	"syscall"
 
 	"github.com/alchemillahq/sylve/internal"
 	sysctl "github.com/alchemillahq/sylve/pkg/utils/sysctl"
@@ -54,7 +55,103 @@ func ParseConfig(path string) *internal.SylveConfig {
 		log.Fatal("Admin configuration is missing or incomplete in the config file, please see config.example.json for reference")
 	}
 
+	if err := ValidateManagedVMs(ParsedConfig.ManagedVMs); err != nil {
+		log.Fatal(fmt.Sprintf("managedVMs configuration is invalid: %v", err))
+	}
+
 	return ParsedConfig
+}
+
+// ValidateManagedVMs enforces the deployment requirements of the managed VMs
+// integration. A disabled block is always valid. When enabled, the helper
+// interpreter and manager candidate paths must be absolute and present, the
+// manager helper must be owned by the service user (or root) and not writable
+// by group or others, and the state root must be an existing directory owned
+// by the service user (or root) that is not writable by group or others.
+func ValidateManagedVMs(cfg internal.ManagedVMsConfig) error {
+	if !cfg.Enabled {
+		return nil
+	}
+
+	if err := validateManagedVMsInterpreter(cfg.PythonPath); err != nil {
+		return err
+	}
+	if err := validateManagedVMsHelper(cfg.ManagerPath); err != nil {
+		return err
+	}
+	if err := validateManagedVMsStateRoot(cfg.StateRoot); err != nil {
+		return err
+	}
+
+	return nil
+}
+
+func validateManagedVMsInterpreter(pythonPath string) error {
+	if !filepath.IsAbs(pythonPath) {
+		return fmt.Errorf("pythonPath must be an absolute path: %q", pythonPath)
+	}
+	info, err := os.Stat(pythonPath)
+	if err != nil {
+		return fmt.Errorf("pythonPath does not exist: %q", pythonPath)
+	}
+	if !info.Mode().IsRegular() {
+		return fmt.Errorf("pythonPath must be a regular file: %q", pythonPath)
+	}
+	return nil
+}
+
+func validateManagedVMsHelper(managerPath string) error {
+	if !filepath.IsAbs(managerPath) {
+		return fmt.Errorf("managerPath must be an absolute path: %q", managerPath)
+	}
+	info, err := os.Stat(managerPath)
+	if err != nil {
+		return fmt.Errorf("managerPath does not exist: %q", managerPath)
+	}
+	if !info.Mode().IsRegular() {
+		return fmt.Errorf("managerPath must be a regular file: %q", managerPath)
+	}
+	if info.Mode().Perm()&0o022 != 0 {
+		return fmt.Errorf("managerPath must not be writable by group or others: %q", managerPath)
+	}
+	if err := requireServiceOwnership(info, "managerPath"); err != nil {
+		return err
+	}
+	return nil
+}
+
+func validateManagedVMsStateRoot(stateRoot string) error {
+	if !filepath.IsAbs(stateRoot) {
+		return fmt.Errorf("stateRoot must be an absolute path: %q", stateRoot)
+	}
+	info, err := os.Stat(stateRoot)
+	if err != nil {
+		return fmt.Errorf("stateRoot does not exist: %q", stateRoot)
+	}
+	if !info.IsDir() {
+		return fmt.Errorf("stateRoot must be a directory: %q", stateRoot)
+	}
+	if info.Mode().Perm()&0o022 != 0 {
+		return fmt.Errorf("stateRoot must not be writable by group or others: %q", stateRoot)
+	}
+	if err := requireServiceOwnership(info, "stateRoot"); err != nil {
+		return err
+	}
+	return nil
+}
+
+func requireServiceOwnership(info os.FileInfo, label string) error {
+	stat, ok := info.Sys().(*syscall.Stat_t)
+	if !ok {
+		return nil
+	}
+
+	euid := uint32(os.Geteuid())
+	if stat.Uid != euid && stat.Uid != 0 {
+		return fmt.Errorf("%s must be owned by the service user or root (owner uid %d): %q", label, stat.Uid, info.Name())
+	}
+
+	return nil
 }
 
 // ReadConfig decodes a Sylve configuration without mutating global state or
