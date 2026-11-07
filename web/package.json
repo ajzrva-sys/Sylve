@@ -15,7 +15,8 @@
 		"check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
 		"format": "prettier --write .",
 		"lint": "prettier --check . && eslint .",
-		"lint:fix": "prettier --write . && eslint . --fix"
+		"lint:fix": "prettier --write . && eslint . --fix",
+		"test": "node --test tests/"
 	},
 	"imports": {
 		"#app.css": "./src/app.css"
