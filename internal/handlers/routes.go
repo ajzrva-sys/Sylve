@@ -31,6 +31,7 @@ import (
 	infoHandlers "github.com/alchemillahq/sylve/internal/handlers/info"
 	iscsiHandlers "github.com/alchemillahq/sylve/internal/handlers/iscsi"
 	jailHandlers "github.com/alchemillahq/sylve/internal/handlers/jail"
+	managedvmsHandlers "github.com/alchemillahq/sylve/internal/handlers/managedvms"
 	mdnsHandlers "github.com/alchemillahq/sylve/internal/handlers/mdns"
 	"github.com/alchemillahq/sylve/internal/handlers/middleware"
 	migrationHandlers "github.com/alchemillahq/sylve/internal/handlers/migration"
@@ -676,6 +677,11 @@ func RegisterRoutes(r *gin.Engine,
 
 		vm.GET("/:rid/console", middleware.RequireLocalAdmin(authService), vmHandlers.HandleLibvirtTerminalWebsocket(libvirtService))
 	}
+
+	managedVMs := api.Group("/managed-vms")
+	managedvmsHandlers.Register(managedVMs, managedvmsHandlers.NewStubClient(), authService, telemetryDB, func() bool {
+		return config.ParsedConfig != nil && config.ParsedConfig.ManagedVMs.Enabled
+	})
 
 	jail := api.Group("/jail")
 	jail.Use(middleware.EnsureAuthenticated(authService))
