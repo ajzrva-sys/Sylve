@@ -216,3 +216,40 @@ func TestManagedVMRouteRegistration(t *testing.T) {
 		}
 	}
 }
+
+func handlersRoutesSource(t *testing.T) []byte {
+	t.Helper()
+
+	_, filename, _, ok := runtime.Caller(0)
+	if !ok {
+		t.Fatal("resolve managed VMs wiring contract test path")
+	}
+	routesSource, err := os.ReadFile(filepath.Join(filepath.Dir(filename), "..", "routes.go"))
+	if err != nil {
+		t.Fatalf("read handlers routes.go: %v", err)
+	}
+
+	return routesSource
+}
+
+// TestManagedVMsHandlerWiring pins the registration in the top-level handler
+// routes: a dedicated /managed-vms group, the unavailable stub as production
+// client, and feature enablement read from configuration. The manager client
+// is injected through the interface, never constructed from request data.
+func TestManagedVMsHandlerWiring(t *testing.T) {
+	source := string(handlersRoutesSource(t))
+
+	groupIndex := strings.Index(source, `managedVMs := api.Group("/managed-vms")`)
+	if groupIndex < 0 {
+		t.Fatal("managed-vms group registration missing from handlers routes")
+	}
+
+	registerIndex := strings.Index(source, "managedvmsHandlers.Register(managedVMs, managedvmsHandlers.NewStubClient(), authService, telemetryDB")
+	if registerIndex < 0 || registerIndex < groupIndex {
+		t.Error("managed-vms group must be registered through the injected manager client interface with the unavailable stub")
+	}
+
+	if !strings.Contains(source, "config.ParsedConfig.ManagedVMs.Enabled") {
+		t.Error("managed VMs enablement must be read from configuration, not from request data")
+	}
+}
