@@ -106,10 +106,35 @@
 			];
 		}
 
+		if (page.url.pathname.startsWith(`/${node}/managed-vms`)) {
+			const vmUuid = page.url.pathname.split('/')[3];
+			const managedItems: NodeItem[] = [
+				{
+					label: 'Inventory',
+					icon: 'mdi--server-network',
+					href: `/${node}/managed-vms`
+				}
+			];
+			if (vmUuid) {
+				managedItems.push({
+					label: 'Summary',
+					icon: 'basil--document-outline',
+					href: `/${node}/managed-vms/${vmUuid}`
+				});
+				managedItems.push({
+					label: 'Operations',
+					icon: 'mdi--clipboard-list',
+					href: `/${node}/managed-vms/${vmUuid}#operations`
+				});
+			}
+			return managedItems;
+		}
+
 		return [
 			{ label: 'Summary', icon: 'basil--document-outline', href: `/${node}/summary` },
 			{ label: 'Notes', icon: 'mdi--notes', href: `/${node}/notes` },
 			{ label: 'Terminal', icon: 'mdi--terminal', href: `/${node}/terminal` },
+			{ label: 'Managed VMs', icon: 'mdi--server-network', href: `/${node}/managed-vms` },
 			{
 				label: 'Network',
 				icon: 'mdi--network',

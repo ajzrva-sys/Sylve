@@ -99,7 +99,9 @@ test('ManagedRuntimeStateSchema rejects operation phases', () => {
 });
 
 test('ManagedVMSummarySchema rejects an invalid runtime state', () => {
-	assert.throws(() => ManagedVMSummarySchema.parse({ ...validSummary, state: 'definitely-not-a-state' }));
+	assert.throws(() =>
+		ManagedVMSummarySchema.parse({ ...validSummary, state: 'definitely-not-a-state' })
+	);
 });
 
 test('ManagedVMSummarySchema strips fields outside the allowlist', () => {
