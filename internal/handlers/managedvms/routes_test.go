@@ -70,7 +70,7 @@ func TestRegisterRequiresAuthentication(t *testing.T) {
 		t.Fatal("unauthenticated request must not reach the manager")
 	}
 
-	rr = testutil.PerformJSONRequest(t, r, http.MethodPost, "/api/managed-vms/vm-1/actions", []byte(`{"action":"start"}`))
+	rr = testutil.PerformJSONRequest(t, r, http.MethodPost, "/api/managed-vms/11111111-1111-4111-8111-111111111111/actions", []byte(`{"operation_uuid":"33333333-3333-4333-8333-333333333333","action":"start","expected_generation":1,"expected_instance_uuid":null}`))
 	if rr.Code != http.StatusUnauthorized {
 		t.Fatalf("status = %d, want %d", rr.Code, http.StatusUnauthorized)
 	}
@@ -233,7 +233,7 @@ func handlersRoutesSource(t *testing.T) []byte {
 }
 
 // TestManagedVMsHandlerWiring pins the registration in the top-level handler
-// routes: a dedicated /managed-vms group, the unavailable stub as production
+// routes: a dedicated /managed-vms group, the configured helper as production
 // client, and feature enablement read from configuration. The manager client
 // is injected through the interface, never constructed from request data.
 func TestManagedVMsHandlerWiring(t *testing.T) {
@@ -244,9 +244,9 @@ func TestManagedVMsHandlerWiring(t *testing.T) {
 		t.Fatal("managed-vms group registration missing from handlers routes")
 	}
 
-	registerIndex := strings.Index(source, "managedvmsHandlers.Register(managedVMs, managedvmsHandlers.NewStubClient(), authService, telemetryDB")
+	registerIndex := strings.Index(source, "managedvmsHandlers.Register(managedVMs, managedvmsHandlers.NewExecClient(config.ParsedConfig.ManagedVMs), authService, telemetryDB")
 	if registerIndex < 0 || registerIndex < groupIndex {
-		t.Error("managed-vms group must be registered through the injected manager client interface with the unavailable stub")
+		t.Error("managed-vms group must be registered through the injected manager client interface with configuration-only helper paths")
 	}
 
 	if !strings.Contains(source, "config.ParsedConfig.ManagedVMs.Enabled") {

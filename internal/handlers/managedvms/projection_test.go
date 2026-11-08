@@ -222,6 +222,6 @@ func TestActionResponseProjectionAllowlist(t *testing.T) {
 	}
 
 	assertExactKeys(t, response, []string{
-		"accepted", "operationUuid", "action", "phase", "rejectedReason",
+		"accepted", "operationUuid", "action", "phase", "rejectedReason", "rejectedBeforeAdmission",
 	})
 }

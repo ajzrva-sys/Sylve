@@ -151,7 +151,16 @@ test('ManagedObservationSchema accepts an available observation', () => {
 });
 
 test('ManagedOperationPhaseSchema accepts all phases', () => {
-	for (const phase of ['queued', 'running', 'succeeded', 'failed', 'cancelled']) {
+	for (const phase of [
+		'queued',
+		'running',
+		'succeeded',
+		'failed',
+		'cancelled',
+		'outcome-pending',
+		'recovery-required',
+		'reconciled'
+	]) {
 		assert.equal(ManagedOperationPhaseSchema.parse(phase), phase);
 	}
 });
@@ -172,11 +181,29 @@ test('ManagedOperationSchema accepts a completed operation with steps', () => {
 	assert.equal(parsed.outcome, 'graceful_shutdown');
 });
 
-test('ManagedActionRequestSchema accepts only power actions', () => {
-	assert.equal(ManagedActionRequestSchema.parse({ action: 'start' }).action, 'start');
-	assert.equal(ManagedActionRequestSchema.parse({ action: 'shutdown' }).action, 'shutdown');
-	assert.throws(() => ManagedActionRequestSchema.parse({ action: 'hibernate' }));
-	assert.throws(() => ManagedActionRequestSchema.parse({ action: '' }));
+test('ManagedActionRequestSchema requires the complete immutable contract', () => {
+	const request = {
+		operation_uuid: '11111111-1111-4111-8111-111111111111',
+		action: 'start',
+		expected_generation: 7,
+		expected_instance_uuid: null
+	};
+	assert.deepEqual(ManagedActionRequestSchema.parse(request), request);
+	assert.equal(
+		ManagedActionRequestSchema.parse({
+			...request,
+			action: 'shutdown',
+			expected_instance_uuid: '22222222-2222-4222-8222-222222222222'
+		}).action,
+		'shutdown'
+	);
+	for (const value of [
+		{ action: 'start' },
+		{ ...request, action: 'hibernate' },
+		{ ...request, extra: null },
+		{ ...request, expected_generation: 0 }
+	])
+		assert.throws(() => ManagedActionRequestSchema.parse(value));
 });
 
 test('ManagedActionResponseSchema never carries runtime state', () => {

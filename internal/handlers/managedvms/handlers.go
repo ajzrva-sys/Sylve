@@ -9,9 +9,10 @@
 package managedvms
 
 import (
+	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
-	"strings"
 	"time"
 
 	"github.com/alchemillahq/sylve/internal"
@@ -79,7 +80,11 @@ func (h *Handler) Inventory(c *gin.Context) {
 		vms = []ManagedVMSummary{}
 	}
 	for i := range vms {
-		vms[i].Fresh = computeFreshness(vms[i].ObservedAt, now)
+		vms[i].Fresh = vms[i].Fresh && computeFreshness(vms[i].ObservedAt, now)
+		if !vms[i].Fresh {
+			vms[i].StartEligible = false
+			vms[i].ShutdownEligible = false
+		}
 	}
 
 	respondSuccess(c, http.StatusOK, ManagedInventory{
@@ -100,7 +105,11 @@ func (h *Handler) VM(c *gin.Context) {
 		return
 	}
 
-	detail.Observation.Fresh = computeFreshness(detail.Observation.ObservedAt, h.now())
+	detail.Observation.Fresh = detail.Observation.Fresh && detail.Observation.Available && computeFreshness(detail.Observation.ObservedAt, h.now())
+	if !detail.Observation.Fresh {
+		detail.ShutdownEligible = false
+		detail.StartEligible = false
+	}
 
 	respondSuccess(c, http.StatusOK, detail)
 }
@@ -119,7 +128,7 @@ func (h *Handler) Observation(c *gin.Context) {
 
 	// An unavailable observation is a first-class, non-error state. Only a
 	// missing VM is an error.
-	observation.Fresh = computeFreshness(observation.ObservedAt, h.now())
+	observation.Fresh = observation.Fresh && observation.Available && computeFreshness(observation.ObservedAt, h.now())
 
 	respondSuccess(c, http.StatusOK, observation)
 }
@@ -136,9 +145,12 @@ func (h *Handler) Operations(c *gin.Context) {
 		return
 	}
 	if operations == nil {
-		operations = []ManagedOperation{}
+		operations = &ManagedOperationHistory{Operations: []ManagedOperation{}}
 	}
 
+	if operations.Operations == nil {
+		operations.Operations = []ManagedOperation{}
+	}
 	respondSuccess(c, http.StatusOK, operations)
 }
 
@@ -157,18 +169,15 @@ func (h *Handler) Operation(c *gin.Context) {
 	respondSuccess(c, http.StatusOK, operation)
 }
 
-type actionRequest struct {
-	Action string `json:"action"`
-}
-
 func (h *Handler) Action(c *gin.Context) {
 	if !h.enabled() {
 		respondError(c, http.StatusServiceUnavailable, "managed_vms_disabled")
 		return
 	}
 
-	var request actionRequest
-	if err := c.ShouldBindJSON(&request); err != nil {
+	decoder := json.NewDecoder(c.Request.Body)
+	fields, err := decodeActionFields(decoder)
+	if err != nil {
 		var maxBytesErr *http.MaxBytesError
 		if errors.As(err, &maxBytesErr) {
 			respondError(c, http.StatusRequestEntityTooLarge, "request_body_too_large")
@@ -177,20 +186,69 @@ func (h *Handler) Action(c *gin.Context) {
 		respondError(c, http.StatusBadRequest, "invalid_request_body")
 		return
 	}
-
-	action := strings.TrimSpace(request.Action)
-	if _, ok := ValidPowerActions[action]; !ok {
+	var extra any
+	if decoder.Decode(&extra) != io.EOF || len(fields) != 4 || fields["operation_uuid"] == nil || fields["action"] == nil || fields["expected_generation"] == nil || fields["expected_instance_uuid"] == nil {
+		respondError(c, http.StatusBadRequest, "invalid_request_body")
+		return
+	}
+	raw, _ := json.Marshal(fields)
+	var request ManagedActionRequest
+	if json.Unmarshal(raw, &request) != nil || !validAction(c.Param("uuid"), request) {
 		respondError(c, http.StatusBadRequest, "managed_vm_action_invalid")
 		return
 	}
 
-	response, err := h.client.Action(c.Request.Context(), c.Param("uuid"), action)
+	response, err := h.client.Action(c.Request.Context(), c.Param("uuid"), request)
 	if err != nil {
+		if response != nil {
+			status := http.StatusServiceUnavailable
+			if errors.Is(err, ErrActionConflict) || errors.Is(err, ErrActionNotEligible) {
+				status = http.StatusConflict
+			}
+			code := "managed_vm_admission_unconfirmed"
+			if response.RejectedBeforeAdmission {
+				code = "managed_vm_action_rejected"
+			}
+			c.JSON(status, internal.APIResponse[any]{Status: "error", Message: code, Error: code, Data: response})
+			return
+		}
 		respondManagerError(c, err)
 		return
 	}
 
-	respondSuccess(c, http.StatusOK, response)
+	status := http.StatusOK
+	if response.Accepted {
+		status = http.StatusAccepted
+	}
+	respondSuccess(c, status, response)
+}
+
+func decodeActionFields(decoder *json.Decoder) (map[string]json.RawMessage, error) {
+	start, err := decoder.Token()
+	if err != nil {
+		return nil, err
+	}
+	if start != json.Delim('{') {
+		return nil, errors.New("expected request object")
+	}
+	fields := map[string]json.RawMessage{}
+	for decoder.More() {
+		key, err := decoder.Token()
+		if err != nil {
+			return nil, err
+		}
+		name, ok := key.(string)
+		if !ok || fields[name] != nil {
+			return nil, errors.New("duplicate request field")
+		}
+		var value json.RawMessage
+		if err := decoder.Decode(&value); err != nil {
+			return nil, err
+		}
+		fields[name] = value
+	}
+	_, err = decoder.Token()
+	return fields, err
 }
 
 func respondManagerError(c *gin.Context, err error) {

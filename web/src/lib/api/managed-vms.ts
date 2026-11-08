@@ -8,6 +8,13 @@
  * under sponsorship from the FreeBSD Foundation.
  */
 
+import { readManagedIntent, reconcileManagedIntent } from '$lib/types/managed-vms';
+export {
+	readManagedIntent,
+	saveManagedIntent,
+	reconcileManagedIntent
+} from '$lib/types/managed-vms';
+
 import type { APIResponse } from '$lib/types/common';
 import {
 	ManagedActionRequestSchema,
@@ -15,15 +22,17 @@ import {
 	ManagedInventorySchema,
 	ManagedObservationSchema,
 	ManagedOperationSchema,
+	ManagedOperationHistorySchema,
 	ManagedVMDetailSchema,
 	type ManagedActionResponse,
+	type ManagedActionRequest,
 	type ManagedInventory,
 	type ManagedObservation,
 	type ManagedOperation,
+	type ManagedOperationHistory,
 	type ManagedVMDetail
 } from '$lib/types/managed-vms';
-import { apiRequestResult, type NodeAPIDataRequestOptions } from '$lib/utils/http';
-import { z } from 'zod/v4';
+import { apiRequestResult, isAPIResponse, type NodeAPIDataRequestOptions } from '$lib/utils/http';
 
 /**
  * Lists managed guests for the selected node. When the feature is disabled
@@ -65,10 +74,10 @@ export async function getManagedVMObservation(
 export async function getManagedVMOperations(
 	uuid: string,
 	options?: NodeAPIDataRequestOptions
-): Promise<ManagedOperation[] | APIResponse> {
+): Promise<ManagedOperationHistory | APIResponse> {
 	return await apiRequestResult(
 		`/managed-vms/${uuid}/operations`,
-		z.array(ManagedOperationSchema),
+		ManagedOperationHistorySchema,
 		'GET',
 		undefined,
 		options
@@ -96,15 +105,48 @@ export async function getManagedVMOperation(
  */
 export async function requestManagedVMAction(
 	uuid: string,
-	action: 'start' | 'shutdown',
+	request: ManagedActionRequest,
 	options?: NodeAPIDataRequestOptions
 ): Promise<ManagedActionResponse | APIResponse> {
-	const body = ManagedActionRequestSchema.parse({ action });
-	return await apiRequestResult(
+	const body = ManagedActionRequestSchema.parse(request);
+	const result = await apiRequestResult(
 		`/managed-vms/${uuid}/actions`,
 		ManagedActionResponseSchema,
 		'POST',
 		body,
 		options
+	);
+	if (isAPIResponse(result)) {
+		const response = ManagedActionResponseSchema.safeParse(result.data);
+		if (
+			response.success &&
+			response.data.rejectedBeforeAdmission &&
+			response.data.operationUuid === request.operation_uuid &&
+			options?.hostname
+		) {
+			reconcileManagedIntent(options.hostname, uuid, request, true);
+			return {
+				...result,
+				message: 'The request was rejected before it was admitted. Refresh state and try again.',
+				error: 'The request was rejected before it was admitted. Refresh state and try again.'
+			};
+		}
+	}
+	return result;
+}
+
+export async function refreshManagedIntent(
+	hostname: string,
+	uuid: string
+): Promise<ManagedActionRequest | null> {
+	const intent = readManagedIntent(hostname, uuid);
+	if (!intent) return null;
+	const operation = await getManagedVMOperation(uuid, intent.operation_uuid, { hostname });
+	return reconcileManagedIntent(
+		hostname,
+		uuid,
+		intent,
+		!isAPIResponse(operation) &&
+			['succeeded', 'failed', 'cancelled', 'reconciled'].includes(operation.phase)
 	);
 }

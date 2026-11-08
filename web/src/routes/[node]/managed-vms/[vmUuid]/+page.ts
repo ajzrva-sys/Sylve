@@ -14,7 +14,7 @@ import {
 	getManagedVMOperations
 } from '$lib/api/managed-vms';
 import { cachedFetch, isAPIResponse } from '$lib/utils/http';
-import type { ManagedOperation } from '$lib/types/managed-vms';
+import type { ManagedOperationHistory } from '$lib/types/managed-vms';
 import type { PageLoad } from './$types';
 
 export const ssr = false;
@@ -56,7 +56,7 @@ export const load: PageLoad = async ({ params }) => {
 		observation: observationResult && !isAPIResponse(observationResult) ? observationResult : null,
 		operations:
 			operationsResult && !isAPIResponse(operationsResult)
-				? (operationsResult as ManagedOperation[])
-				: []
+				? (operationsResult as ManagedOperationHistory)
+				: { incomplete: true, operations: [] }
 	};
 };

@@ -60,9 +60,9 @@ func (f *fakeManager) Observation(ctx context.Context, vmUUID string) (*ManagedO
 	return f.observation, f.observationErr
 }
 
-func (f *fakeManager) Operations(ctx context.Context, vmUUID string) ([]ManagedOperation, error) {
+func (f *fakeManager) Operations(ctx context.Context, vmUUID string) (*ManagedOperationHistory, error) {
 	f.operationsCalls++
-	return f.operations, f.operationsErr
+	return &ManagedOperationHistory{Operations: f.operations}, f.operationsErr
 }
 
 func (f *fakeManager) Operation(ctx context.Context, vmUUID, operationUUID string) (*ManagedOperation, error) {
@@ -70,9 +70,9 @@ func (f *fakeManager) Operation(ctx context.Context, vmUUID, operationUUID strin
 	return f.operation, f.operationErr
 }
 
-func (f *fakeManager) Action(ctx context.Context, vmUUID, action string) (*ManagedActionResponse, error) {
+func (f *fakeManager) Action(ctx context.Context, vmUUID string, request ManagedActionRequest) (*ManagedActionResponse, error) {
 	f.actionCalls++
-	f.lastAction = action
+	f.lastAction = request.Action
 	f.lastActionUUID = vmUUID
 	return f.actionResp, f.actionErr
 }
@@ -301,6 +301,7 @@ func TestObservationFreshnessWindow(t *testing.T) {
 
 	fake := &fakeManager{observation: &ManagedObservation{
 		Available:    true,
+		Fresh:        true,
 		State:        RuntimeRunning,
 		ObservedAt:   &recent,
 		InstanceUUID: "inst-1",
@@ -368,8 +369,8 @@ func TestOperationsHappyPath(t *testing.T) {
 		t.Fatalf("status = %d, want %d", rr.Code, http.StatusOK)
 	}
 
-	response := decodeResponse[[]ManagedOperation](t, rr)
-	if len(response.Data) != 1 || response.Data[0].UUID != "op-1" {
+	response := decodeResponse[ManagedOperationHistory](t, rr)
+	if len(response.Data.Operations) != 1 || response.Data.Operations[0].UUID != "op-1" {
 		t.Fatalf("unexpected operations: %+v", response.Data)
 	}
 }
@@ -432,16 +433,16 @@ func TestActionStartHappyPath(t *testing.T) {
 	}}
 	r := newHandlerTestRouter(t, enabledHandler(fake))
 
-	rr := testutil.PerformJSONRequest(t, r, http.MethodPost, "/api/managed-vms/vm-1/actions", []byte(`{"action":"start"}`))
-	if rr.Code != http.StatusOK {
-		t.Fatalf("status = %d, want %d: %s", rr.Code, http.StatusOK, rr.Body.String())
+	rr := testutil.PerformJSONRequest(t, r, http.MethodPost, "/api/managed-vms/11111111-1111-4111-8111-111111111111/actions", []byte(`{"operation_uuid":"33333333-3333-4333-8333-333333333333","action":"start","expected_generation":1,"expected_instance_uuid":null}`))
+	if rr.Code != http.StatusAccepted {
+		t.Fatalf("status = %d, want %d: %s", rr.Code, http.StatusAccepted, rr.Body.String())
 	}
 
 	response := decodeResponse[ManagedActionResponse](t, rr)
 	if !response.Data.Accepted || response.Data.OperationUUID != "op-9" {
 		t.Fatalf("unexpected action response: %+v", response.Data)
 	}
-	if fake.lastAction != "start" || fake.lastActionUUID != "vm-1" {
+	if fake.lastAction != "start" || fake.lastActionUUID != "11111111-1111-4111-8111-111111111111" {
 		t.Fatalf("manager invoked with action=%q uuid=%q, want start/vm-1", fake.lastAction, fake.lastActionUUID)
 	}
 }
@@ -450,7 +451,7 @@ func TestActionRejectsUnknownActionBeforeManager(t *testing.T) {
 	fake := &fakeManager{}
 	r := newHandlerTestRouter(t, enabledHandler(fake))
 
-	rr := testutil.PerformJSONRequest(t, r, http.MethodPost, "/api/managed-vms/vm-1/actions", []byte(`{"action":"hibernate"}`))
+	rr := testutil.PerformJSONRequest(t, r, http.MethodPost, "/api/managed-vms/11111111-1111-4111-8111-111111111111/actions", []byte(`{"operation_uuid":"33333333-3333-4333-8333-333333333333","action":"hibernate","expected_generation":1,"expected_instance_uuid":null}`))
 	if rr.Code != http.StatusBadRequest {
 		t.Fatalf("status = %d, want %d", rr.Code, http.StatusBadRequest)
 	}
@@ -468,7 +469,7 @@ func TestActionConflict(t *testing.T) {
 	fake := &fakeManager{actionErr: ErrActionConflict}
 	r := newHandlerTestRouter(t, enabledHandler(fake))
 
-	rr := testutil.PerformJSONRequest(t, r, http.MethodPost, "/api/managed-vms/vm-1/actions", []byte(`{"action":"shutdown"}`))
+	rr := testutil.PerformJSONRequest(t, r, http.MethodPost, "/api/managed-vms/11111111-1111-4111-8111-111111111111/actions", []byte(`{"operation_uuid":"33333333-3333-4333-8333-333333333333","action":"shutdown","expected_generation":1,"expected_instance_uuid":"44444444-4444-4444-8444-444444444444"}`))
 	if rr.Code != http.StatusConflict {
 		t.Fatalf("status = %d, want %d", rr.Code, http.StatusConflict)
 	}
@@ -483,7 +484,7 @@ func TestActionNotEligible(t *testing.T) {
 	fake := &fakeManager{actionErr: ErrActionNotEligible}
 	r := newHandlerTestRouter(t, enabledHandler(fake))
 
-	rr := testutil.PerformJSONRequest(t, r, http.MethodPost, "/api/managed-vms/vm-1/actions", []byte(`{"action":"start"}`))
+	rr := testutil.PerformJSONRequest(t, r, http.MethodPost, "/api/managed-vms/11111111-1111-4111-8111-111111111111/actions", []byte(`{"operation_uuid":"33333333-3333-4333-8333-333333333333","action":"start","expected_generation":1,"expected_instance_uuid":null}`))
 	if rr.Code != http.StatusConflict {
 		t.Fatalf("status = %d, want %d", rr.Code, http.StatusConflict)
 	}
@@ -498,7 +499,7 @@ func TestActionVMNotFound(t *testing.T) {
 	fake := &fakeManager{actionErr: ErrVMNotFound}
 	r := newHandlerTestRouter(t, enabledHandler(fake))
 
-	rr := testutil.PerformJSONRequest(t, r, http.MethodPost, "/api/managed-vms/missing/actions", []byte(`{"action":"start"}`))
+	rr := testutil.PerformJSONRequest(t, r, http.MethodPost, "/api/managed-vms/22222222-2222-4222-8222-222222222222/actions", []byte(`{"operation_uuid":"33333333-3333-4333-8333-333333333333","action":"start","expected_generation":1,"expected_instance_uuid":null}`))
 	if rr.Code != http.StatusNotFound {
 		t.Fatalf("status = %d, want %d", rr.Code, http.StatusNotFound)
 	}
@@ -508,7 +509,7 @@ func TestActionDisabledDoesNotCallManager(t *testing.T) {
 	fake := &fakeManager{}
 	r := newHandlerTestRouter(t, disabledHandler(fake))
 
-	rr := testutil.PerformJSONRequest(t, r, http.MethodPost, "/api/managed-vms/vm-1/actions", []byte(`{"action":"start"}`))
+	rr := testutil.PerformJSONRequest(t, r, http.MethodPost, "/api/managed-vms/11111111-1111-4111-8111-111111111111/actions", []byte(`{"operation_uuid":"33333333-3333-4333-8333-333333333333","action":"start","expected_generation":1,"expected_instance_uuid":null}`))
 	if rr.Code != http.StatusServiceUnavailable {
 		t.Fatalf("status = %d, want %d", rr.Code, http.StatusServiceUnavailable)
 	}
@@ -539,7 +540,7 @@ func TestActionRequestBodyLimit(t *testing.T) {
 		t.Fatalf("marshal payload: %v", err)
 	}
 
-	rr := testutil.PerformJSONRequest(t, r, http.MethodPost, "/api/managed-vms/vm-1/actions", payload)
+	rr := testutil.PerformJSONRequest(t, r, http.MethodPost, "/api/managed-vms/11111111-1111-4111-8111-111111111111/actions", payload)
 	if rr.Code != http.StatusRequestEntityTooLarge {
 		t.Fatalf("status = %d, want %d", rr.Code, http.StatusRequestEntityTooLarge)
 	}
@@ -559,9 +560,9 @@ func TestActionResponseNeverEstablishesRuntimeState(t *testing.T) {
 	}}
 	r := newHandlerTestRouter(t, enabledHandler(fake))
 
-	rr := testutil.PerformJSONRequest(t, r, http.MethodPost, "/api/managed-vms/vm-1/actions", []byte(`{"action":"start"}`))
-	if rr.Code != http.StatusOK {
-		t.Fatalf("status = %d, want %d", rr.Code, http.StatusOK)
+	rr := testutil.PerformJSONRequest(t, r, http.MethodPost, "/api/managed-vms/11111111-1111-4111-8111-111111111111/actions", []byte(`{"operation_uuid":"33333333-3333-4333-8333-333333333333","action":"start","expected_generation":1,"expected_instance_uuid":null}`))
+	if rr.Code != http.StatusAccepted {
+		t.Fatalf("status = %d, want %d", rr.Code, http.StatusAccepted)
 	}
 
 	body := rr.Body.Bytes()
@@ -583,4 +584,43 @@ func containsBytes(haystack []byte, needle string) bool {
 		}
 	}
 	return false
+}
+
+func TestActionUnknownAdmissionCarriesOriginalUUIDWithout202(t *testing.T) {
+	fake := &fakeManager{actionErr: ErrAdmissionUnknown, actionResp: &ManagedActionResponse{OperationUUID: clientOp, Action: "start", Phase: OperationOutcomePending}}
+	r := newHandlerTestRouter(t, enabledHandler(fake))
+	payload := `{"operation_uuid":"` + clientOp + `","action":"start","expected_generation":7,"expected_instance_uuid":null}`
+	rr := testutil.PerformJSONRequest(t, r, http.MethodPost, "/api/managed-vms/"+clientVM+"/actions", []byte(payload))
+	if rr.Code != http.StatusServiceUnavailable {
+		t.Fatalf("status %d: %s", rr.Code, rr.Body.String())
+	}
+	response := decodeResponse[ManagedActionResponse](t, rr)
+	if response.Data.OperationUUID != clientOp || response.Data.Accepted {
+		t.Fatal(response)
+	}
+}
+func TestActionRejectsIncompleteExtraDuplicateAndTrailingContract(t *testing.T) {
+	valid := `{"operation_uuid":"` + clientOp + `","action":"start","expected_generation":7,"expected_instance_uuid":null}`
+	for _, body := range []string{`{"action":"start"}`, valid[:len(valid)-1] + `,"extra":null}`, valid[:len(valid)-1] + `,"action":"start"}`, valid + ` {}`, `null`} {
+		fake := &fakeManager{}
+		r := newHandlerTestRouter(t, enabledHandler(fake))
+		rr := testutil.PerformJSONRequest(t, r, http.MethodPost, "/api/managed-vms/"+clientVM+"/actions", []byte(body))
+		if rr.Code != http.StatusBadRequest || fake.actionCalls != 0 {
+			t.Fatalf("invalid contract invoked manager %d %s", rr.Code, rr.Body.String())
+		}
+	}
+}
+func TestObservationUnavailableOrFutureIsNeverFresh(t *testing.T) {
+	now := time.Now()
+	future := now.Add(time.Minute)
+	for _, observation := range []ManagedObservation{{Available: false, Fresh: true, ObservedAt: &now}, {Available: true, Fresh: true, ObservedAt: &future}} {
+		fake := &fakeManager{observation: &observation}
+		h := enabledHandler(fake)
+		h.now = func() time.Time { return now }
+		r := newHandlerTestRouter(t, h)
+		rr := testutil.PerformRequest(t, r, http.MethodGet, "/api/managed-vms/vm-1/observation", nil, nil)
+		if decodeResponse[ManagedObservation](t, rr).Data.Fresh {
+			t.Fatal("invalid freshness")
+		}
+	}
 }

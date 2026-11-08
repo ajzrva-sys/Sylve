@@ -3,7 +3,10 @@
 		getManagedVM,
 		getManagedVMObservation,
 		getManagedVMOperations,
-		requestManagedVMAction
+		requestManagedVMAction,
+		readManagedIntent,
+		saveManagedIntent,
+		refreshManagedIntent
 	} from '$lib/api/managed-vms';
 	import AlertDialog from '$lib/components/custom/Dialog/Alert.svelte';
 	import TreeTable from '$lib/components/custom/TreeTable.svelte';
@@ -12,9 +15,10 @@
 	import { toast } from 'svelte-sonner';
 	import type { Column, Row } from '$lib/types/components/tree-table';
 	import type {
-		ManagedOperation,
+		ManagedOperationHistory,
 		ManagedOperationPhase,
 		ManagedRuntimeState,
+		ManagedActionRequest,
 		ManagedVMDetail
 	} from '$lib/types/managed-vms';
 	import { getAPIErrorMessages, isAPIResponse, updateCache } from '$lib/utils/http';
@@ -29,23 +33,30 @@
 		vmUuid: string;
 		detail: ManagedVMDetail | null;
 		observation: ManagedVMDetail['observation'] | null;
-		operations: ManagedOperation[];
+		operations: ManagedOperationHistory;
 	}
 
 	let { data }: { data: Data } = $props();
+	let intent = $state<ManagedActionRequest | null>(null);
+	let intentError = $state<string | null>(null);
 
 	// svelte-ignore state_referenced_locally
 	let detailSnapshot = data.detail;
 	// svelte-ignore state_referenced_locally
 	const detailResource = resource(
-		() => data.hostname,
-		async (hostname, _previousHostname, { signal }) => {
-			const result = await getManagedVM(data.vmUuid, { hostname, signal });
+		() => `${data.hostname}/${data.vmUuid}`,
+		async (context, _previousContext, { signal }) => {
+			const [hostname, vmUuid] = context.split('/');
+			const result = await getManagedVM(vmUuid, { hostname, signal });
+			if (context !== `${data.hostname}/${data.vmUuid}`) return null;
 			if (result && !isAPIResponse(result)) {
 				detailSnapshot = result;
-				await updateCache(`managed-vm-${data.vmUuid}`, result, hostname);
+				refreshFailures.detail = false;
+				if (!Object.values(refreshFailures).some(Boolean)) lastError = null;
+				await updateCache(`managed-vm-${vmUuid}`, result, hostname);
 				return result;
 			}
+			refreshFailures.detail = true;
 			lastError = {
 				message:
 					(result && getAPIErrorMessages(result).join(', ')) || 'The manager could not be reached',
@@ -71,14 +82,24 @@
 		fresh: false
 	};
 	const observationResource = resource(
-		() => data.hostname,
-		async (hostname, _previousHostname, { signal }) => {
-			const result = await getManagedVMObservation(data.vmUuid, { hostname, signal });
+		() => `${data.hostname}/${data.vmUuid}`,
+		async (context, _previousContext, { signal }) => {
+			const [hostname, vmUuid] = context.split('/');
+			const result = await getManagedVMObservation(vmUuid, { hostname, signal });
+			if (context !== `${data.hostname}/${data.vmUuid}`) return null;
 			if (result && !isAPIResponse(result)) {
-				observationSnapshot = result;
-				await updateCache(`managed-vm-${data.vmUuid}-observation`, result, hostname);
-				return result;
+				observationSnapshot =
+					!result.available &&
+					!result.observedAt &&
+					result.instanceUuid === observationSnapshot.instanceUuid
+						? { ...observationSnapshot, available: false, fresh: false, reason: result.reason }
+						: result;
+				refreshFailures.observation = false;
+				if (!Object.values(refreshFailures).some(Boolean)) lastError = null;
+				await updateCache(`managed-vm-${vmUuid}-observation`, observationSnapshot, hostname);
+				return observationSnapshot;
 			}
+			refreshFailures.observation = true;
 			lastError = {
 				message:
 					(result && getAPIErrorMessages(result).join(', ')) || 'The manager could not be reached',
@@ -98,14 +119,20 @@
 	let operationsSnapshot = data.operations;
 	// svelte-ignore state_referenced_locally
 	const operationsResource = resource(
-		() => data.hostname,
-		async (hostname, _previousHostname, { signal }) => {
-			const result = await getManagedVMOperations(data.vmUuid, { hostname, signal });
-			if (result && Array.isArray(result)) {
+		() => `${data.hostname}/${data.vmUuid}`,
+		async (context, _previousContext, { signal }) => {
+			const [hostname, vmUuid] = context.split('/');
+			const result = await getManagedVMOperations(vmUuid, { hostname, signal });
+			if (context !== `${data.hostname}/${data.vmUuid}`)
+				return { incomplete: true, operations: [] };
+			if (result && !isAPIResponse(result)) {
 				operationsSnapshot = result;
-				await updateCache(`managed-vm-${data.vmUuid}-operations`, result, hostname);
+				refreshFailures.operations = false;
+				if (!Object.values(refreshFailures).some(Boolean)) lastError = null;
+				await updateCache(`managed-vm-${vmUuid}-operations`, result, hostname);
 				return result;
 			}
+			refreshFailures.operations = true;
 			lastError = {
 				message:
 					(result && getAPIErrorMessages(result).join(', ')) || 'The manager could not be reached',
@@ -115,24 +142,34 @@
 		},
 		{ initialValue: data.operations }
 	);
-	const operations = $derived(
-		Array.isArray(operationsResource.current)
-			? (operationsResource.current as ManagedOperation[])
+	const history = $derived(
+		operationsResource.current && !isAPIResponse(operationsResource.current)
+			? operationsResource.current
 			: operationsSnapshot
 	);
+	const operations = $derived(history.operations);
 
+	let refreshFailures = $state({ detail: false, observation: false, operations: false });
 	let lastError = $state<{ message: string; at: Date } | null>(null);
 	let submittingAction = $state<'start' | 'shutdown' | null>(null);
 	let confirmAction = $state<'start' | 'shutdown' | null>(null);
-	let currentHostname = untrack(() => data.hostname);
+	let currentHostname = untrack(() => `${data.hostname}/${data.vmUuid}`);
 	let pageGeneration = 0;
 
 	$effect(() => {
-		if (data.hostname === currentHostname) return;
-		currentHostname = data.hostname;
+		if (`${data.hostname}/${data.vmUuid}` === currentHostname) return;
+		currentHostname = `${data.hostname}/${data.vmUuid}`;
 		pageGeneration += 1;
 		detailSnapshot = data.detail;
-		observationSnapshot = data.observation ?? observationSnapshot;
+		observationSnapshot = data.observation ?? {
+			available: false,
+			reason: 'No observation yet',
+			state: 'unknown',
+			instanceUuid: '',
+			observedAt: null,
+			fresh: false
+		};
+		refreshFailures = { detail: false, observation: false, operations: false };
 		operationsSnapshot = data.operations;
 		detailResource.mutate(data.detail);
 		observationResource.mutate(observationSnapshot);
@@ -142,19 +179,22 @@
 		lastError = null;
 	});
 
-	const pendingPhases = new Set<ManagedOperationPhase>(['queued', 'running']);
+	const pendingPhases = new Set<ManagedOperationPhase>([
+		'queued',
+		'running',
+		'outcome-pending',
+		'recovery-required'
+	]);
 	const pendingOperation = $derived(
 		operations.find((operation) => pendingPhases.has(operation.phase)) ?? null
 	);
 
-	let hadPendingOperation = $state(false);
 	watch(
 		() => pendingOperation,
 		(current, previous) => {
 			const wasPending = Boolean(previous);
 			const isPending = Boolean(current);
 			if (wasPending !== isPending) {
-				hadPendingOperation = isPending;
 				if (!isPending) {
 					// A pending operation reached a terminal result: refetch the
 					// detail and observation immediately.
@@ -177,7 +217,7 @@
 	// Journal polling while a power operation is pending.
 	useInterval(1_000, {
 		callback: () => {
-			if (visible.current && hadPendingOperation) {
+			if (visible.current) {
 				void operationsResource.refetch();
 			}
 		}
@@ -202,7 +242,10 @@
 		running: ['mdi:progress-clock', 'text-blue-400'],
 		succeeded: ['mdi:check-circle', 'text-green-500'],
 		failed: ['mdi:alert-circle', 'text-red-500'],
-		cancelled: ['mdi:cancel', 'text-slate-400']
+		cancelled: ['mdi:cancel', 'text-slate-400'],
+		'outcome-pending': ['mdi:progress-question', 'text-amber-500'],
+		'recovery-required': ['mdi:alert-circle', 'text-red-500'],
+		reconciled: ['mdi:check-circle', 'text-slate-400']
 	};
 
 	function escapeHTML(value: unknown): string {
@@ -269,7 +312,13 @@
 	);
 
 	const actionBusy = $derived(
-		submittingAction !== null || Boolean(detail?.currentOperation) || Boolean(pendingOperation)
+		submittingAction !== null ||
+			history.incomplete ||
+			lastError !== null ||
+			intent !== null ||
+			intentError !== null ||
+			Boolean(detail?.currentOperation) ||
+			Boolean(pendingOperation)
 	);
 
 	function openConfirm(action: 'start' | 'shutdown') {
@@ -287,7 +336,15 @@
 		const generation = pageGeneration;
 		submittingAction = action;
 		try {
-			const result = await requestManagedVMAction(data.vmUuid, action, {
+			const request: ManagedActionRequest = {
+				operation_uuid: crypto.randomUUID(),
+				action,
+				expected_generation: detail.configGeneration,
+				expected_instance_uuid: action === 'shutdown' ? observation.instanceUuid : null
+			};
+			saveManagedIntent(requestHostname, data.vmUuid, request);
+			intent = request;
+			const result = await requestManagedVMAction(data.vmUuid, request, {
 				hostname: requestHostname
 			});
 			if (data.hostname !== requestHostname || generation !== pageGeneration) return;
@@ -305,15 +362,66 @@
 			toast.success(`${action === 'start' ? 'Start' : 'Shutdown'} requested for ${detail.name}`, {
 				position: 'bottom-center'
 			});
-			hadPendingOperation = true;
 			await Promise.all([
 				detailResource.refetch(),
 				operationsResource.refetch(),
 				observationResource.refetch()
 			]);
+		} catch {
+			intentError =
+				'Request could not be confirmed. Keep this request UUID and check its journal before retrying.';
 		} finally {
 			if (generation === pageGeneration) submittingAction = null;
 		}
+	}
+
+	$effect(() => {
+		const hostname = data.hostname;
+		const uuid = data.vmUuid;
+		intent = null;
+		intentError = null;
+		if (!uuid) return;
+		try {
+			intent = readManagedIntent(hostname, uuid);
+		} catch {
+			intentError = 'Saved request could not be read. Power actions are disabled.';
+		}
+	});
+	async function refreshIntent() {
+		const hostname = data.hostname;
+		const uuid = data.vmUuid;
+		if (!uuid) return;
+		const generation = pageGeneration;
+		try {
+			const current = await refreshManagedIntent(hostname, uuid);
+			if (generation === pageGeneration && hostname === data.hostname && uuid === data.vmUuid) {
+				intent = current;
+				intentError = null;
+			}
+		} catch {
+			intentError = 'Saved request could not be updated. Power actions are disabled.';
+		}
+	}
+	useInterval(1_000, {
+		callback: () => {
+			if (visible.current) void refreshIntent();
+		}
+	});
+	async function retryIntent() {
+		const hostname = data.hostname;
+		const uuid = data.vmUuid;
+		if (!intent || !uuid || submittingAction) return;
+		const request = intent;
+		const generation = pageGeneration;
+		submittingAction = request.action;
+		try {
+			await requestManagedVMAction(uuid, request, { hostname });
+		} catch {
+			if (generation === pageGeneration) intentError = 'Request outcome is not yet confirmed.';
+		} finally {
+			if (generation === pageGeneration) submittingAction = null;
+		}
+		await refreshIntent();
 	}
 </script>
 
@@ -450,6 +558,27 @@
 		</section>
 
 		<section aria-label="Operations" id="operations" class="flex min-h-0 flex-1 flex-col gap-2">
+			{#if history.incomplete}
+				<p role="status" class="text-destructive text-sm">
+					Operation history is incomplete. Readable records are shown; power actions are disabled.
+				</p>
+			{/if}
+			{#if intent || intentError}
+				<div role="status" class="bg-muted rounded-md border px-3 py-2 text-sm">
+					{#if intent}
+						<p>
+							Request {intent.operation_uuid}: {intent.action}. Check the journal for the confirmed
+							outcome.
+						</p>
+						<Button
+							variant="secondary"
+							disabled={submittingAction !== null}
+							onclick={() => retryIntent()}>Retry same request</Button
+						>
+					{/if}
+					{#if intentError}<p>{intentError}</p>{/if}
+				</div>
+			{/if}
 			<div class="flex items-center justify-between">
 				<h2 class="text-base font-semibold">Operations</h2>
 				{#if pendingOperation}

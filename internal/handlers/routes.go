@@ -679,7 +679,7 @@ func RegisterRoutes(r *gin.Engine,
 	}
 
 	managedVMs := api.Group("/managed-vms")
-	managedvmsHandlers.Register(managedVMs, managedvmsHandlers.NewStubClient(), authService, telemetryDB, func() bool {
+	managedvmsHandlers.Register(managedVMs, managedvmsHandlers.NewExecClient(config.ParsedConfig.ManagedVMs), authService, telemetryDB, func() bool {
 		return config.ParsedConfig != nil && config.ParsedConfig.ManagedVMs.Enabled
 	})
 

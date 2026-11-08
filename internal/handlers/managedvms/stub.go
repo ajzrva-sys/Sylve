@@ -33,7 +33,7 @@ func (s *StubClient) Observation(ctx context.Context, vmUUID string) (*ManagedOb
 	return nil, ErrManagerUnavailable
 }
 
-func (s *StubClient) Operations(ctx context.Context, vmUUID string) ([]ManagedOperation, error) {
+func (s *StubClient) Operations(ctx context.Context, vmUUID string) (*ManagedOperationHistory, error) {
 	return nil, ErrManagerUnavailable
 }
 
@@ -41,6 +41,6 @@ func (s *StubClient) Operation(ctx context.Context, vmUUID, operationUUID string
 	return nil, ErrManagerUnavailable
 }
 
-func (s *StubClient) Action(ctx context.Context, vmUUID, action string) (*ManagedActionResponse, error) {
+func (s *StubClient) Action(ctx context.Context, vmUUID string, request ManagedActionRequest) (*ManagedActionResponse, error) {
 	return nil, ErrManagerUnavailable
 }

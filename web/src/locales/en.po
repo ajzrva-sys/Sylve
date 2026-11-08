@@ -15,6 +15,7 @@ msgstr "Not Found"
 #: src/routes/[node]/+layout.svelte
 #: src/routes/[node]/+layout.svelte
 #: src/routes/[node]/+layout.svelte
+#: src/routes/[node]/managed-vms/[vmUuid]/+page.svelte
 #: src/routes/datacenter/+layout.svelte
 msgid "Summary"
 msgstr "Summary"
@@ -544,6 +545,7 @@ msgstr "User"
 #: src/lib/components/skeleton/BottomPanel.svelte
 #: src/lib/components/skeleton/BottomPanel.svelte
 #: src/lib/components/skeleton/BottomPanel.svelte
+#: src/routes/[node]/managed-vms/[vmUuid]/+page.svelte
 #: src/routes/[node]/network/firewall/logs/+page.svelte
 #: src/routes/[node]/network/firewall/logs/+page.svelte
 #: src/routes/[node]/network/firewall/traffic/+page.svelte
@@ -814,9 +816,14 @@ msgstr "Failed to create note"
 #: src/lib/components/skeleton/ResourceTreeToolbar.svelte
 #: src/lib/components/skeleton/ResourceTreeToolbar.svelte
 #: src/lib/components/skeleton/ResourceTreeToolbar.svelte
+#: src/routes/[node]/authentication/groups/+page.svelte
+#: src/routes/[node]/authentication/groups/+page.svelte
+#: src/routes/[node]/authentication/users/local/+page.svelte
+#: src/routes/[node]/authentication/users/pam/+page.svelte
 #: src/routes/[node]/jail/[ctid]/network/+page.svelte
 #: src/routes/[node]/jail/[ctid]/snapshots/+page.svelte
 #: src/routes/[node]/jail/[ctid]/snapshots/+page.svelte
+#: src/routes/[node]/managed-vms/+page.svelte
 #: src/routes/[node]/network/firewall/nat/+page.svelte
 #: src/routes/[node]/network/firewall/traffic/+page.svelte
 #: src/routes/[node]/network/interfaces/+page.svelte
@@ -827,15 +834,11 @@ msgstr "Failed to create note"
 #: src/routes/[node]/notes/+page.svelte
 #: src/routes/[node]/notes/+page.svelte
 #: src/routes/[node]/services/certificates/+page.svelte
-#: src/routes/[node]/authentication/groups/+page.svelte
-#: src/routes/[node]/authentication/groups/+page.svelte
-#: src/routes/[node]/authentication/users/local/+page.svelte
-#: src/routes/[node]/authentication/users/pam/+page.svelte
+#: src/routes/[node]/storage/samba/shares/+page.svelte
+#: src/routes/[node]/storage/zfs/datasets/snapshots/+page.svelte
 #: src/routes/[node]/system/notifications/rules/+page.svelte
 #: src/routes/[node]/system/notifications/transports/+page.svelte
 #: src/routes/[node]/system/tunables/+page.svelte
-#: src/routes/[node]/storage/samba/shares/+page.svelte
-#: src/routes/[node]/storage/zfs/datasets/snapshots/+page.svelte
 #: src/routes/[node]/utilities/downloader/+page.svelte
 #: src/routes/[node]/vm/[rid]/snapshots/+page.svelte
 #: src/routes/[node]/vm/[rid]/snapshots/+page.svelte
@@ -849,6 +852,7 @@ msgstr "Name"
 #: src/lib/components/custom/Jail/Template/View.svelte
 #: src/lib/components/custom/Task/Activity.svelte
 #: src/routes/[node]/jail/[ctid]/snapshots/+page.svelte
+#: src/routes/[node]/managed-vms/[vmUuid]/+page.svelte
 #: src/routes/[node]/notes/+page.svelte
 #: src/routes/[node]/vm/[rid]/snapshots/+page.svelte
 #: src/routes/datacenter/notes/+page.svelte
@@ -857,6 +861,7 @@ msgstr "Created"
 
 #: src/lib/components/custom/Jail/Template/View.svelte
 #: src/lib/components/custom/VM/Template/View.svelte
+#: src/routes/[node]/managed-vms/+page.svelte
 #: src/routes/[node]/network/firewall/nat/+page.svelte
 #: src/routes/[node]/network/firewall/traffic/+page.svelte
 #: src/routes/[node]/notes/+page.svelte
@@ -2118,6 +2123,12 @@ msgstr "Stop"
 #: src/lib/components/custom/Dialog/GuestAction.svelte
 #: src/lib/components/custom/Jail/Template/View.svelte
 #: src/routes/[node]/jail/[ctid]/+layout.svelte
+#: src/routes/[node]/managed-vms/+page.svelte
+#: src/routes/[node]/managed-vms/+page.svelte
+#: src/routes/[node]/managed-vms/+page.svelte
+#: src/routes/[node]/managed-vms/[vmUuid]/+page.svelte
+#: src/routes/[node]/managed-vms/[vmUuid]/+page.svelte
+#: src/routes/[node]/managed-vms/[vmUuid]/+page.svelte
 #: src/routes/[node]/vm/[rid]/+layout.svelte
 #: src/routes/[node]/vm/[rid]/summary/+page.svelte
 msgid "Start"
@@ -2770,6 +2781,10 @@ msgstr "Running"
 msgid "Reboot"
 msgstr "Reboot"
 
+#: src/routes/[node]/managed-vms/+page.svelte
+#: src/routes/[node]/managed-vms/+page.svelte
+#: src/routes/[node]/managed-vms/[vmUuid]/+page.svelte
+#: src/routes/[node]/managed-vms/[vmUuid]/+page.svelte
 #: src/routes/[node]/vm/[rid]/+layout.svelte
 #: src/routes/[node]/vm/[rid]/summary/+page.svelte
 msgid "Shutdown"
@@ -3433,6 +3448,7 @@ msgstr "Manual move back"
 msgid "Never"
 msgstr "Never"
 
+#: src/routes/[node]/managed-vms/[vmUuid]/+page.svelte
 #: src/routes/[node]/storage/zfs/dashboard/+page.svelte
 #: src/routes/datacenter/replication/events/+page.svelte
 #: src/routes/datacenter/replication/policies/+page.svelte
@@ -4321,6 +4337,7 @@ msgid "RAM modified"
 msgstr "RAM modified"
 
 #: src/lib/components/custom/VM/Template/View.svelte
+#: src/routes/[node]/managed-vms/[vmUuid]/+page.svelte
 msgid "RAM"
 msgstr "RAM"
 
@@ -14095,6 +14112,7 @@ msgid "Download Certificate & Key"
 msgstr "Download Certificate & Key"
 
 #: src/lib/components/custom/Cluster/JoinInformation.svelte
+#: src/routes/[node]/managed-vms/[vmUuid]/+page.svelte
 #: src/routes/[node]/network/switches/standard/+page.svelte
 #: src/routes/[node]/services/certificates/+page.svelte
 #: src/routes/[node]/storage/zfs/dashboard/+page.svelte
@@ -15606,9 +15624,13 @@ msgstr "Failed to load folder \"{0}\""
 
 #. 0: action; 1: resourceType === 'vm' ? 'VM' \\: 'jail'
 #. 0: action; 1: resourceType
+#. 0: action; 1: vm.name
+#. 0: action; 1: detail.name
 #. 0: move ? 'move' \\: 'copy'; 1: sources.length === 1 ? 'item' \\: `${sources.length} items`
 #: src/lib/components/skeleton/TreeViewCluster.svelte
 #: src/lib/components/skeleton/TreeViewCluster.svelte
+#: src/routes/[node]/managed-vms/+page.svelte
+#: src/routes/[node]/managed-vms/[vmUuid]/+page.svelte
 #: src/routes/[node]/storage/explorer/+page.svelte
 msgid "Failed to {0} {1}"
 msgstr "Failed to {0} {1}"
@@ -19412,3 +19434,241 @@ msgstr "Edit - Upload"
 #: src/routes/[node]/utilities/downloader/+page.svelte
 msgid "Edit - Download"
 msgstr "Edit - Download"
+
+#: src/routes/[node]/+layout.svelte
+msgid "Inventory"
+msgstr "Inventory"
+
+#: src/routes/[node]/+layout.svelte
+#: src/routes/[node]/managed-vms/[vmUuid]/+page.svelte
+#: src/routes/[node]/managed-vms/[vmUuid]/+page.svelte
+msgid "Operations"
+msgstr "Operations"
+
+#: src/routes/[node]/+layout.svelte
+#: src/routes/[node]/managed-vms/+page.svelte
+msgid "Managed VMs"
+msgstr "Managed VMs"
+
+#: src/routes/[node]/managed-vms/+page.svelte
+#: src/routes/[node]/managed-vms/[vmUuid]/+page.svelte
+#: src/routes/[node]/managed-vms/[vmUuid]/+page.svelte
+#: src/routes/[node]/managed-vms/[vmUuid]/+page.svelte
+msgid "The manager could not be reached"
+msgstr "The manager could not be reached"
+
+#: src/routes/[node]/managed-vms/+page.svelte
+#: src/routes/[node]/managed-vms/[vmUuid]/+page.svelte
+msgid "Recovery required"
+msgstr "Recovery required"
+
+#: src/routes/[node]/managed-vms/+page.svelte
+msgid "State"
+msgstr "State"
+
+#: src/routes/[node]/managed-vms/+page.svelte
+msgid "Current operation"
+msgstr "Current operation"
+
+#. 0: data.hostname
+#: src/routes/[node]/managed-vms/+page.svelte
+msgid "Guests managed by the native bhyve manager on {0}."
+msgstr "Guests managed by the native bhyve manager on {0}."
+
+#: src/routes/[node]/managed-vms/+page.svelte
+#: src/routes/[node]/managed-vms/[vmUuid]/+page.svelte
+msgid "Start the guest"
+msgstr "Start the guest"
+
+#: src/routes/[node]/managed-vms/+page.svelte
+#: src/routes/[node]/managed-vms/[vmUuid]/+page.svelte
+msgid "Shut the guest down"
+msgstr "Shut the guest down"
+
+#. 0: convertDbTime(lastError.at.toISOString()); 1: lastError.message
+#: src/routes/[node]/managed-vms/+page.svelte
+msgid "Refresh failed at {0}: {1}. Showing the last known inventory."
+msgstr "Refresh failed at {0}: {1}. Showing the last known inventory."
+
+#: src/routes/[node]/managed-vms/+page.svelte
+msgid "Managed VMs are disabled on this node."
+msgstr "Managed VMs are disabled on this node."
+
+#: src/routes/[node]/managed-vms/+page.svelte
+msgid "Enable the managedVMs block in the node configuration to use this feature."
+msgstr "Enable the managedVMs block in the node configuration to use this feature."
+
+#: src/routes/[node]/managed-vms/+page.svelte
+msgid "No managed guests are registered with the manager."
+msgstr "No managed guests are registered with the manager."
+
+#: src/routes/[node]/managed-vms/+page.svelte
+msgid "No managed guests"
+msgstr "No managed guests"
+
+#. 0: selectedVM?.name
+#. 0: detail.name
+#: src/routes/[node]/managed-vms/+page.svelte
+#: src/routes/[node]/managed-vms/[vmUuid]/+page.svelte
+msgid "Shut down {0}?"
+msgstr "Shut down {0}?"
+
+#. 0: selectedVM?.name
+#. 0: detail.name
+#: src/routes/[node]/managed-vms/+page.svelte
+#: src/routes/[node]/managed-vms/[vmUuid]/+page.svelte
+msgid "Start {0}?"
+msgstr "Start {0}?"
+
+#. 0: selectedVM?.name ?? ''
+#. 0: detail.name
+#: src/routes/[node]/managed-vms/+page.svelte
+#: src/routes/[node]/managed-vms/[vmUuid]/+page.svelte
+msgid "The guest \"{0}\" will be asked to stop gracefully. The shutdown waits up to 120 seconds for the guest to retire; if it cannot retire in time, the guest enters a recovery-required state and further power actions stay disabled until the manager recovers it."
+msgstr "The guest \"{0}\" will be asked to stop gracefully. The shutdown waits up to 120 seconds for the guest to retire; if it cannot retire in time, the guest enters a recovery-required state and further power actions stay disabled until the manager recovers it."
+
+#. 0: selectedVM?.name ?? ''; 1: selectedVM ? ` (generation ${selectedVM.configGeneration})` \\: ''
+#: src/routes/[node]/managed-vms/+page.svelte
+msgid "The guest \"{0}\" will be started with its current configuration{1}. Starting can take a while; the operation journal on the detail page tracks each step."
+msgstr "The guest \"{0}\" will be started with its current configuration{1}. Starting can take a while; the operation journal on the detail page tracks each step."
+
+#: src/routes/[node]/managed-vms/+page.svelte
+#: src/routes/[node]/managed-vms/[vmUuid]/+page.svelte
+msgid "Shut down"
+msgstr "Shut down"
+
+#: src/routes/[node]/managed-vms/+page.svelte
+#: src/routes/[node]/managed-vms/[vmUuid]/+page.svelte
+msgid "Request could not be confirmed. Keep this request UUID and check its journal before retrying."
+msgstr "Request could not be confirmed. Keep this request UUID and check its journal before retrying."
+
+#: src/routes/[node]/managed-vms/+page.svelte
+#: src/routes/[node]/managed-vms/[vmUuid]/+page.svelte
+msgid "Saved request could not be read. Power actions are disabled."
+msgstr "Saved request could not be read. Power actions are disabled."
+
+#: src/routes/[node]/managed-vms/+page.svelte
+#: src/routes/[node]/managed-vms/[vmUuid]/+page.svelte
+msgid "Saved request could not be updated. Power actions are disabled."
+msgstr "Saved request could not be updated. Power actions are disabled."
+
+#: src/routes/[node]/managed-vms/+page.svelte
+#: src/routes/[node]/managed-vms/[vmUuid]/+page.svelte
+msgid "Request outcome is not yet confirmed."
+msgstr "Request outcome is not yet confirmed."
+
+#. 0: intent.operation_uuid; 1: intent.action
+#. 0: intent.operation_uuid; 1: intent.action
+#: src/routes/[node]/managed-vms/+page.svelte
+#: src/routes/[node]/managed-vms/[vmUuid]/+page.svelte
+msgid "Request {0}: {1}. Check the journal for the confirmed outcome."
+msgstr "Request {0}: {1}. Check the journal for the confirmed outcome."
+
+#: src/routes/[node]/managed-vms/+page.svelte
+#: src/routes/[node]/managed-vms/[vmUuid]/+page.svelte
+msgid "Retry same request"
+msgstr "Retry same request"
+
+#: src/routes/[node]/managed-vms/[vmUuid]/+page.svelte
+#: src/routes/[node]/managed-vms/[vmUuid]/+page.svelte
+msgid "No observation yet"
+msgstr "No observation yet"
+
+#: src/routes/[node]/managed-vms/[vmUuid]/+page.svelte
+msgid "Operation"
+msgstr "Operation"
+
+#: src/routes/[node]/managed-vms/[vmUuid]/+page.svelte
+msgid "Phase"
+msgstr "Phase"
+
+#: src/routes/[node]/managed-vms/[vmUuid]/+page.svelte
+msgid "Latest step"
+msgstr "Latest step"
+
+#: src/routes/[node]/managed-vms/[vmUuid]/+page.svelte
+msgid "Outcome"
+msgstr "Outcome"
+
+#. 0: data.vmUuid; 1: data.hostname
+#: src/routes/[node]/managed-vms/[vmUuid]/+page.svelte
+msgid "The managed guest “{0}” is not registered with the manager on {1}."
+msgstr "The managed guest “{0}” is not registered with the manager on {1}."
+
+#: src/routes/[node]/managed-vms/[vmUuid]/+page.svelte
+msgid "Back to the managed VMs inventory"
+msgstr "Back to the managed VMs inventory"
+
+#. 0: convertDbTime(lastError.at.toISOString()); 1: lastError.message
+#: src/routes/[node]/managed-vms/[vmUuid]/+page.svelte
+msgid "Refresh failed at {0}: {1}. Showing the last known state."
+msgstr "Refresh failed at {0}: {1}. Showing the last known state."
+
+#: src/routes/[node]/managed-vms/[vmUuid]/+page.svelte
+msgid "Definition unreadable"
+msgstr "Definition unreadable"
+
+#: src/routes/[node]/managed-vms/[vmUuid]/+page.svelte
+msgid "Profile"
+msgstr "Profile"
+
+#: src/routes/[node]/managed-vms/[vmUuid]/+page.svelte
+msgid "Configuration generation"
+msgstr "Configuration generation"
+
+#: src/routes/[node]/managed-vms/[vmUuid]/+page.svelte
+msgid "vCPUs"
+msgstr "vCPUs"
+
+#: src/routes/[node]/managed-vms/[vmUuid]/+page.svelte
+msgid "Runtime state"
+msgstr "Runtime state"
+
+#: src/routes/[node]/managed-vms/[vmUuid]/+page.svelte
+msgid "Observation is fresh"
+msgstr "Observation is fresh"
+
+#: src/routes/[node]/managed-vms/[vmUuid]/+page.svelte
+msgid "Observation is stale"
+msgstr "Observation is stale"
+
+#: src/routes/[node]/managed-vms/[vmUuid]/+page.svelte
+msgid "Instance"
+msgstr "Instance"
+
+#: src/routes/[node]/managed-vms/[vmUuid]/+page.svelte
+msgid "Observed"
+msgstr "Observed"
+
+#: src/routes/[node]/managed-vms/[vmUuid]/+page.svelte
+msgid "Observation unavailable"
+msgstr "Observation unavailable"
+
+#: src/routes/[node]/managed-vms/[vmUuid]/+page.svelte
+msgid "Power actions"
+msgstr "Power actions"
+
+#: src/routes/[node]/managed-vms/[vmUuid]/+page.svelte
+msgid "Start and shutdown available"
+msgstr "Start and shutdown available"
+
+#: src/routes/[node]/managed-vms/[vmUuid]/+page.svelte
+msgid "Start available · shutdown unavailable"
+msgstr "Start available · shutdown unavailable"
+
+#: src/routes/[node]/managed-vms/[vmUuid]/+page.svelte
+msgid "Shutdown available · start unavailable"
+msgstr "Shutdown available · start unavailable"
+
+#: src/routes/[node]/managed-vms/[vmUuid]/+page.svelte
+msgid "No operations yet for this guest"
+msgstr "No operations yet for this guest"
+
+#. 0: detail.name; 1: detail.configGeneration
+#: src/routes/[node]/managed-vms/[vmUuid]/+page.svelte
+msgid "The guest \"{0}\" will be started with its current configuration (generation {1}). Starting can take a while; the operation journal below tracks each step."
+msgstr "The guest \"{0}\" will be started with its current configuration (generation {1}). Starting can take a while; the operation journal below tracks each step."
+
+#: src/routes/[node]/managed-vms/[vmUuid]/+page.svelte
+msgid "Operation history is incomplete. Readable records are shown; power actions are disabled."
+msgstr "Operation history is incomplete. Readable records are shown; power actions are disabled."

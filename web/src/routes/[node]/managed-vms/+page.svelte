@@ -1,5 +1,11 @@
 <script lang="ts">
-	import { getManagedVMsInventory, requestManagedVMAction } from '$lib/api/managed-vms';
+	import {
+		getManagedVMsInventory,
+		requestManagedVMAction,
+		readManagedIntent,
+		saveManagedIntent,
+		refreshManagedIntent
+	} from '$lib/api/managed-vms';
 	import AlertDialog from '$lib/components/custom/Dialog/Alert.svelte';
 	import Search from '$lib/components/custom/TreeTable/Search.svelte';
 	import TreeTable from '$lib/components/custom/TreeTable.svelte';
@@ -9,6 +15,7 @@
 	import type {
 		ManagedInventory,
 		ManagedRuntimeState,
+		ManagedActionRequest,
 		ManagedVMSummary
 	} from '$lib/types/managed-vms';
 	import { getAPIErrorMessages, isAPIResponse, updateCache } from '$lib/utils/http';
@@ -24,6 +31,8 @@
 	}
 
 	let { data }: { data: Data } = $props();
+	let intent = $state<ManagedActionRequest | null>(null);
+	let intentError = $state<string | null>(null);
 
 	// svelte-ignore state_referenced_locally
 	let inventorySnapshot = data.inventory;
@@ -32,10 +41,25 @@
 		() => data.hostname,
 		async (hostname, _previousHostname, { signal }) => {
 			const result = await getManagedVMsInventory({ hostname, signal });
+			if (hostname !== data.hostname) return inventorySnapshot;
 			if (result && !isAPIResponse(result)) {
-				inventorySnapshot = result;
-				await updateCache('managed-vms-inventory', result, hostname);
-				return result;
+				inventorySnapshot = {
+					...result,
+					vms: result.vms.map((row) => {
+						const previous = inventorySnapshot.vms.find(
+							(vm) =>
+								vm.uuid === row.uuid &&
+								vm.configGeneration === row.configGeneration &&
+								vm.instanceUuid === row.instanceUuid
+						);
+						return previous && !row.fresh && row.observedAt === null
+							? { ...row, state: previous.state, observedAt: previous.observedAt }
+							: row;
+					})
+				};
+				lastError = null;
+				await updateCache('managed-vms-inventory', inventorySnapshot, hostname);
+				return inventorySnapshot;
 			}
 			// Refresh failure: keep the previously rendered inventory so rows
 			// are retained, and surface the error separately.
@@ -187,8 +211,10 @@
 
 	const actionBusy = $derived(
 		submittingAction !== null ||
-			selectedVM?.currentOperation?.phase === 'queued' ||
-			selectedVM?.currentOperation?.phase === 'running'
+			lastError !== null ||
+			intent !== null ||
+			intentError !== null ||
+			Boolean(selectedVM?.currentOperation)
 	);
 
 	function openConfirm(action: 'start' | 'shutdown') {
@@ -205,7 +231,15 @@
 		const generation = pageGeneration;
 		submittingAction = action;
 		try {
-			const result = await requestManagedVMAction(vm.uuid, action, { hostname: requestHostname });
+			const request: ManagedActionRequest = {
+				operation_uuid: crypto.randomUUID(),
+				action,
+				expected_generation: vm.configGeneration,
+				expected_instance_uuid: action === 'shutdown' ? vm.instanceUuid : null
+			};
+			saveManagedIntent(requestHostname, vm.uuid, request);
+			intent = request;
+			const result = await requestManagedVMAction(vm.uuid, request, { hostname: requestHostname });
 			if (data.hostname !== requestHostname || generation !== pageGeneration) return;
 			if (isAPIResponse(result)) {
 				toast.error(getAPIErrorMessages(result).join(', ') || `Failed to ${action} ${vm.name}`, {
@@ -218,9 +252,65 @@
 				position: 'bottom-center'
 			});
 			await inventoryResource.refetch();
+		} catch {
+			intentError =
+				'Request could not be confirmed. Keep this request UUID and check its journal before retrying.';
 		} finally {
 			if (generation === pageGeneration) submittingAction = null;
 		}
+	}
+
+	$effect(() => {
+		const hostname = data.hostname;
+		const uuid = selectedVM?.uuid;
+		intent = null;
+		intentError = null;
+		if (!uuid) return;
+		try {
+			intent = readManagedIntent(hostname, uuid);
+		} catch {
+			intentError = 'Saved request could not be read. Power actions are disabled.';
+		}
+	});
+	async function refreshIntent() {
+		const hostname = data.hostname;
+		const uuid = selectedVM?.uuid;
+		if (!uuid) return;
+		const generation = pageGeneration;
+		try {
+			const current = await refreshManagedIntent(hostname, uuid);
+			if (
+				generation === pageGeneration &&
+				hostname === data.hostname &&
+				uuid === selectedVM?.uuid
+			) {
+				intent = current;
+				intentError = null;
+			}
+		} catch {
+			intentError = 'Saved request could not be updated. Power actions are disabled.';
+		}
+	}
+	useInterval(1_000, {
+		callback: () => {
+			if (visible.current) void refreshIntent();
+		}
+	});
+	async function retryIntent() {
+		const hostname = data.hostname;
+		const uuid = selectedVM?.uuid;
+		if (!intent || !uuid || submittingAction) return;
+		const request = intent;
+		const generation = pageGeneration;
+		submittingAction = request.action;
+		try {
+			await requestManagedVMAction(uuid, request, { hostname });
+		} catch {
+			if (generation === pageGeneration) intentError = 'Request outcome is not yet confirmed.';
+		} finally {
+			if (generation === pageGeneration) submittingAction = null;
+		}
+		await refreshIntent();
 	}
 </script>
 
@@ -295,6 +385,23 @@
 			initialSort={[{ column: 'name', dir: 'asc' }]}
 			customPlaceholder="No managed guests"
 		/>
+	{/if}
+
+	{#if intent || intentError}
+		<div class="bg-muted rounded-md border px-3 py-2 text-sm" role="status">
+			{#if intent}
+				<p>
+					Request {intent.operation_uuid}: {intent.action}. Check the journal for the confirmed
+					outcome.
+				</p>
+				<Button
+					variant="secondary"
+					disabled={submittingAction !== null}
+					onclick={() => retryIntent()}>Retry same request</Button
+				>
+			{/if}
+			{#if intentError}<p>{intentError}</p>{/if}
+		</div>
 	{/if}
 
 	<AlertDialog

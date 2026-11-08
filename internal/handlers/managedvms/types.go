@@ -40,11 +40,14 @@ const (
 type OperationPhase string
 
 const (
-	OperationQueued    OperationPhase = "queued"
-	OperationRunning   OperationPhase = "running"
-	OperationSucceeded OperationPhase = "succeeded"
-	OperationFailed    OperationPhase = "failed"
-	OperationCancelled OperationPhase = "cancelled"
+	OperationQueued           OperationPhase = "queued"
+	OperationRunning          OperationPhase = "running"
+	OperationSucceeded        OperationPhase = "succeeded"
+	OperationFailed           OperationPhase = "failed"
+	OperationCancelled        OperationPhase = "cancelled"
+	OperationOutcomePending   OperationPhase = "outcome-pending"
+	OperationRecoveryRequired OperationPhase = "recovery-required"
+	OperationReconciled       OperationPhase = "reconciled"
 )
 
 // ValidPowerActions are the only actions a request may name. Scheduling and
@@ -127,12 +130,27 @@ type ManagedOperation struct {
 	Steps     []ManagedOperationStep `json:"steps"`
 }
 
+type ManagedOperationHistory struct {
+	Incomplete bool               `json:"incomplete"`
+	Operations []ManagedOperation `json:"operations"`
+}
+
 type ManagedActionResponse struct {
-	Accepted       bool           `json:"accepted"`
-	OperationUUID  string         `json:"operationUuid"`
-	Action         string         `json:"action"`
-	Phase          OperationPhase `json:"phase"`
-	RejectedReason string         `json:"rejectedReason"`
+	Accepted                bool           `json:"accepted"`
+	OperationUUID           string         `json:"operationUuid"`
+	Action                  string         `json:"action"`
+	Phase                   OperationPhase `json:"phase"`
+	RejectedBeforeAdmission bool           `json:"rejectedBeforeAdmission"`
+	RejectedReason          string         `json:"rejectedReason"`
+}
+
+// ManagedActionRequest is retained unchanged by the browser until its journal
+// resolves. A retry must use the same UUID and the same complete contract.
+type ManagedActionRequest struct {
+	OperationUUID        string  `json:"operation_uuid"`
+	Action               string  `json:"action"`
+	ExpectedGeneration   uint64  `json:"expected_generation"`
+	ExpectedInstanceUUID *string `json:"expected_instance_uuid"`
 }
 
 // Sentinel errors returned by manager client implementations. The handlers
@@ -144,6 +162,7 @@ var (
 	ErrActionConflict     = errors.New("a power operation is already in progress")
 	ErrActionNotEligible  = errors.New("guest is not eligible for the requested action")
 	ErrActionInvalid      = errors.New("unsupported power action")
+	ErrAdmissionUnknown   = errors.New("managed VM admission unknown")
 )
 
 // ManagerClient is the interface production code calls for every managed VMs
@@ -154,9 +173,9 @@ type ManagerClient interface {
 	Inventory(ctx context.Context) (*ManagedInventory, error)
 	VM(ctx context.Context, vmUUID string) (*ManagedVMDetail, error)
 	Observation(ctx context.Context, vmUUID string) (*ManagedObservation, error)
-	Operations(ctx context.Context, vmUUID string) ([]ManagedOperation, error)
+	Operations(ctx context.Context, vmUUID string) (*ManagedOperationHistory, error)
 	Operation(ctx context.Context, vmUUID, operationUUID string) (*ManagedOperation, error)
-	Action(ctx context.Context, vmUUID, action string) (*ManagedActionResponse, error)
+	Action(ctx context.Context, vmUUID string, request ManagedActionRequest) (*ManagedActionResponse, error)
 }
 
 // computeFreshness derives the projection's freshness flag from the observed
@@ -166,5 +185,6 @@ func computeFreshness(observedAt *time.Time, now time.Time) bool {
 		return false
 	}
 
-	return now.Sub(*observedAt) <= ObservationFreshnessWindow
+	age := now.Sub(*observedAt)
+	return age >= 0 && age <= ObservationFreshnessWindow
 }
