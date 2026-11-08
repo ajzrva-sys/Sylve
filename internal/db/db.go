@@ -52,6 +52,16 @@ func databaseGormLogger(level gormLogger.LogLevel) gormLogger.Interface {
 }
 
 func SetupDatabase(cfg *internal.SylveConfig, isTest bool) *gorm.DB {
+	return setupDatabase(cfg, isTest, true)
+}
+
+// SetupManagedVMsLabDatabase migrates and seeds a private database without
+// Unix-account setup or cleanup of host services and configuration.
+func SetupManagedVMsLabDatabase(cfg *internal.SylveConfig, isTest bool) *gorm.DB {
+	return setupDatabase(cfg, isTest, false)
+}
+
+func setupDatabase(cfg *internal.SylveConfig, isTest, hostFixups bool) *gorm.DB {
 	var logMode gormLogger.Interface
 
 	switch cfg.Environment {
@@ -279,7 +289,7 @@ func SetupDatabase(cfg *internal.SylveConfig, isTest bool) *gorm.DB {
 		logger.L.Fatal().Msgf("Error initializing firewall config: %v", err)
 	}
 
-	err = Fixups(db)
+	err = fixups(db, hostFixups)
 
 	if err != nil {
 		logger.L.Fatal().Msgf("Error applying database fixups: %v", err)

@@ -31,6 +31,10 @@ import (
 )
 
 func Fixups(db *gorm.DB) error {
+	return fixups(db, true)
+}
+
+func fixups(db *gorm.DB, hostActions bool) error {
 	if err := seedISCSISettings(db); err != nil {
 		return err
 	}
@@ -73,7 +77,11 @@ func Fixups(db *gorm.DB) error {
 	backfillVMStorageEnableDefaults(db)
 	backfillVMNetworkEnableDefaults(db)
 	backfillTemplateSourceGuestIDs(db)
-	createSylveUnixGroup(db)
+	if hostActions {
+		createSylveUnixGroup(db)
+	} else {
+		seedSylveUnixGroup(db)
+	}
 	cleanupInvalidTokenRows(db)
 	cleanupInvalidAuditUserIDs(db)
 	cleanupLegacyDevdEventsTable(db)
@@ -84,7 +92,9 @@ func Fixups(db *gorm.DB) error {
 	backfillUserSystemData(db)
 	seedMdnsSettings(db)
 	preserveAppleExtensionsToMdns(db)
-	cleanupStaleAvahi(db)
+	if hostActions {
+		cleanupStaleAvahi(db)
+	}
 
 	return nil
 }
@@ -724,37 +734,38 @@ func backfillVMNetworkEnableDefaults(db *gorm.DB) {
 }
 
 func createSylveUnixGroup(db *gorm.DB) {
+	if seedSylveUnixGroup(db) {
+		ensureSylveHostGroup()
+	}
+}
+
+var ensureSylveHostGroup = func() {
+	if !system.UnixGroupExists("sylve_g") {
+		if err := system.CreateUnixGroup("sylve_g"); err != nil {
+			logger.L.Err(err).Msg("failed creating sylve unix group")
+		}
+	}
+}
+
+func seedSylveUnixGroup(db *gorm.DB) bool {
 	var count int64
 	if err := db.
 		Table("groups").
 		Where("name = ?", "sylve_g").
 		Count(&count).Error; err != nil {
 		logger.L.Err(err).Msg("failed checking for sylve unix group")
-		return
+		return false
 	}
 
 	if count > 0 {
-		exists := system.UnixGroupExists("sylve_g")
-		if !exists {
-			if err := system.CreateUnixGroup("sylve_g"); err != nil {
-				logger.L.Err(err).Msg("failed creating sylve unix group")
-			}
-		}
-
-		return
+		return true
 	}
 
 	if err := db.Exec(`INSERT INTO groups (name, notes, created_at, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`, "sylve_g", "Default sylve unix group").Error; err != nil {
 		logger.L.Err(err).Msg("failed creating sylve unix group")
-		return
+		return false
 	}
-
-	exists := system.UnixGroupExists("sylve_g")
-	if !exists {
-		if err := system.CreateUnixGroup("sylve_g"); err != nil {
-			logger.L.Err(err).Msg("failed creating sylve unix group")
-		}
-	}
+	return true
 }
 
 func cleanupInvalidTokenRows(db *gorm.DB) {
@@ -1464,17 +1475,7 @@ func preserveAppleExtensionsToMdns(db *gorm.DB) {
 	logger.L.Info().Msg("Preserved Apple Extensions → mDNS service")
 }
 
-func cleanupStaleAvahi(db *gorm.DB) {
-	const name = "cleanup_stale_avahi"
-
-	var count int64
-	if err := db.Table("migrations").Where("name = ?", name).Count(&count).Error; err != nil {
-		return
-	}
-	if count > 0 {
-		return
-	}
-
+var cleanupAvahiHost = func() {
 	_ = os.Remove("/usr/local/etc/avahi/services/timemachine.service")
 	if _, err := os.Stat("/usr/local/etc/avahi/services"); err == nil {
 		os.Remove("/usr/local/etc/avahi/services")
@@ -1488,6 +1489,19 @@ func cleanupStaleAvahi(db *gorm.DB) {
 			logger.L.Warn().Err(stopErr).Msg("failed to stop stale avahi-daemon")
 		}
 	}
+}
+
+func cleanupStaleAvahi(db *gorm.DB) {
+	const name = "cleanup_stale_avahi"
+
+	var count int64
+	if err := db.Table("migrations").Where("name = ?", name).Count(&count).Error; err != nil {
+		return
+	}
+	if count > 0 {
+		return
+	}
+	cleanupAvahiHost()
 
 	db.Table("migrations").Create(map[string]any{
 		"name": name,

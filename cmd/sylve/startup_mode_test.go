@@ -13,13 +13,76 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/alchemillahq/sylve/internal"
 	"github.com/alchemillahq/sylve/internal/db/models"
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 )
 
+func TestManagedVMsLabSkipsHostEffectsAndOperationalWorkers(t *testing.T) {
+	secretErr := errors.New("private auth save failed")
+	called := 0
+	if err := initializeDaemonStartup(true, func() error { return nil }, func() error {
+		t.Fatal("successful lab startup reached host keys/modules/sysctls/bootstrap")
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	err := initializeDaemonStartup(true, func() error {
+		called++
+		return secretErr
+	}, func() error {
+		t.Fatal("lab startup reached host keys/modules/sysctls/bootstrap")
+		return nil
+	})
+	if !errors.Is(err, secretErr) || called != 1 {
+		t.Fatalf("private authentication failure was not returned: %v, calls %d", err, called)
+	}
+	enabled, settings, err := shouldStartOperationalRuntime(true, func() (models.BasicSettings, error) {
+		return models.BasicSettings{Initialized: true, Restarted: true}, nil
+	})
+	if err != nil || enabled || !settings.Initialized {
+		t.Fatalf("lab mode enabled host workers or lost private settings: %v, %+v, %v", enabled, settings, err)
+	}
+	if err := initializeDaemonStartup(false, func() error {
+		t.Fatal("ordinary startup was replaced by lab authentication")
+		return nil
+	}, func() error { return secretErr }); !errors.Is(err, secretErr) {
+		t.Fatalf("ordinary startup error not preserved: %v", err)
+	}
+}
+
+func TestManagedVMsLabRequiresExplicitIsolatedConfig(t *testing.T) {
+	cfg := &internal.SylveConfig{IP: "127.0.0.1", DataPath: "/bhyve-esxi-lab/sylve/state", ManagedVMs: internal.ManagedVMsConfig{Enabled: true}}
+	if err := validateManagedVMsLab(true, cfg); err != nil {
+		t.Fatal(err)
+	}
+	for _, ip := range []string{"0.0.0.0", "10.0.0.150", "localhost", ""} {
+		copy := *cfg
+		copy.IP = ip
+		if err := validateManagedVMsLab(true, &copy); err == nil {
+			t.Fatalf("accepted non-loopback lab IP %q", ip)
+		}
+	}
+	copy := *cfg
+	copy.ManagedVMs.Enabled = false
+	if err := validateManagedVMsLab(true, &copy); err == nil {
+		t.Fatal("accepted disabled manager")
+	}
+	for _, path := range []string{"/var/db/sylve", "/var/db/./sylve", "relative"} {
+		copy := *cfg
+		copy.DataPath = path
+		if err := validateManagedVMsLab(true, &copy); err == nil {
+			t.Fatalf("accepted shared or relative data path %q", path)
+		}
+	}
+	if err := validateManagedVMsLab(false, &internal.SylveConfig{}); err != nil {
+		t.Fatalf("normal startup config was restricted: %v", err)
+	}
+}
+
 func TestShouldStartOperationalRuntimeMissingLookup(t *testing.T) {
-	_, _, err := shouldStartOperationalRuntime(nil)
+	_, _, err := shouldStartOperationalRuntime(false, nil)
 	if err == nil {
 		t.Fatalf("expected error when lookup is nil")
 	}
@@ -30,7 +93,7 @@ func TestShouldStartOperationalRuntimeMissingLookup(t *testing.T) {
 }
 
 func TestShouldStartOperationalRuntimeNoBasicSettingsYet(t *testing.T) {
-	enabled, settings, err := shouldStartOperationalRuntime(func() (models.BasicSettings, error) {
+	enabled, settings, err := shouldStartOperationalRuntime(false, func() (models.BasicSettings, error) {
 		return models.BasicSettings{}, gorm.ErrRecordNotFound
 	})
 	if err != nil {
@@ -86,7 +149,7 @@ func TestShouldStartOperationalRuntimeUsesInitializedSnapshot(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			enabled, settings, err := shouldStartOperationalRuntime(func() (models.BasicSettings, error) {
+			enabled, settings, err := shouldStartOperationalRuntime(false, func() (models.BasicSettings, error) {
 				return tc.settings, nil
 			})
 			if err != nil {
@@ -105,7 +168,7 @@ func TestShouldStartOperationalRuntimeUsesInitializedSnapshot(t *testing.T) {
 func TestShouldStartOperationalRuntimeLookupFailure(t *testing.T) {
 	lookupErr := errors.New("db_timeout")
 
-	enabled, _, err := shouldStartOperationalRuntime(func() (models.BasicSettings, error) {
+	enabled, _, err := shouldStartOperationalRuntime(false, func() (models.BasicSettings, error) {
 		return models.BasicSettings{}, lookupErr
 	})
 	if err == nil {

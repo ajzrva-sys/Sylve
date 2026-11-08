@@ -225,10 +225,12 @@ func TestNewRootCommand_Version(t *testing.T) {
 func TestNewRootCommand_Flags_Defaults(t *testing.T) {
 	var configPath string
 	var console bool
+	var labMode bool
 
 	root := newRootCommand(func(ctx context.Context, c *cli.Command) error {
 		configPath = c.String("config")
 		console = c.Bool("console")
+		labMode = c.Bool("managed-vms-lab")
 		return nil
 	}, func() bool { return true })
 
@@ -241,6 +243,23 @@ func TestNewRootCommand_Flags_Defaults(t *testing.T) {
 	}
 	if console {
 		t.Fatal("expected console false by default")
+	}
+	if labMode {
+		t.Fatal("expected managed-vms-lab false by default")
+	}
+}
+
+func TestNewRootCommand_ManagedVMsLabOptIn(t *testing.T) {
+	var enabled bool
+	root := newRootCommand(func(ctx context.Context, c *cli.Command) error {
+		enabled = c.Bool("managed-vms-lab")
+		return nil
+	}, func() bool { return true })
+	if err := root.Run(context.Background(), []string{"sylve", "--managed-vms-lab"}); err != nil {
+		t.Fatal(err)
+	}
+	if !enabled {
+		t.Fatal("explicit lab opt-in was not forwarded to the daemon")
 	}
 }
 

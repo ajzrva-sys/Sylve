@@ -112,6 +112,10 @@ func newRootCommand(daemonAction func(ctx context.Context, cmd *cli.Command) err
 				Aliases: []string{"con"},
 			},
 			&cli.BoolFlag{
+				Name:  "managed-vms-lab",
+				Usage: "serve Managed VMs qualification on loopback with host startup and background services disabled",
+			},
+			&cli.BoolFlag{
 				Name:  "json",
 				Usage: "output version information as JSON (with --version)",
 				Local: true,

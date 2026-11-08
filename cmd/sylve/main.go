@@ -86,6 +86,21 @@ func daemonAction(ctx context.Context, c *cli.Command) error {
 		return err
 	}
 
+	labMode := c.Bool("managed-vms-lab")
+	if labMode {
+		// Validate isolation before ParseConfig creates its data directories.
+		labConfig, err := config.ReadConfig(resolvedConfigPath)
+		if err != nil {
+			return err
+		}
+		labConfig.DataPath, err = config.DataPathFromConfig(resolvedConfigPath)
+		if err != nil {
+			return err
+		}
+		if err := validateManagedVMsLab(true, labConfig); err != nil {
+			return err
+		}
+	}
 	cfg := config.ParseConfig(resolvedConfigPath)
 	socketPath := consolepath.SocketPath(cfg.DataPath)
 	historyPath := consolepath.HistoryPath(cfg.DataPath)
@@ -134,7 +149,11 @@ func daemonAction(ctx context.Context, c *cli.Command) error {
 		logger.L.Fatal().Err(err).Msg("startup_port_preflight_failed")
 	}
 
-	d := db.SetupDatabase(cfg, false)
+	databaseSetup := db.SetupDatabase
+	if labMode {
+		databaseSetup = db.SetupManagedVMsLabDatabase
+	}
+	d := databaseSetup(cfg, false)
 	telemetryDB := db.SetupTelemetryDatabase(cfg, d, false)
 	_ = db.SetupCache(cfg)
 
@@ -142,7 +161,7 @@ func daemonAction(ctx context.Context, c *cli.Command) error {
 		logger.L.Fatal().Err(err).Msg("failed to setup queue")
 	}
 
-	operationalAtBoot, basicSettings, settingsErr := shouldStartOperationalRuntime(func() (dbModels.BasicSettings, error) {
+	operationalAtBoot, basicSettings, settingsErr := shouldStartOperationalRuntime(labMode, func() (dbModels.BasicSettings, error) {
 		var settings dbModels.BasicSettings
 		if err := d.First(&settings).Error; err != nil {
 			return dbModels.BasicSettings{}, err
@@ -260,7 +279,10 @@ func daemonAction(ctx context.Context, c *cli.Command) error {
 		logger.L.Fatal().Err(err).Msg("Failed to initialize public TLS certificates")
 	}
 
-	err = sS.Initialize(aS.(*auth.Service), initContext, qCtx)
+	err = initializeDaemonStartup(labMode,
+		func() error { return aS.InitSecret("JWTSecret", 6) },
+		func() error { return sS.Initialize(aS.(*auth.Service), initContext, qCtx) },
+	)
 	if err != nil {
 		if errors.Is(err, startup.ErrBootstrapRestartRequired) {
 			logger.L.Info().Msg("Bootstrap requires an immediate daemon restart")
