@@ -37,6 +37,21 @@
 	}
 
 	let { data }: { data: Data } = $props();
+	const pendingPhases = new Set<ManagedOperationPhase>([
+		'queued',
+		'running',
+		'outcome-pending',
+		'recovery-required'
+	]);
+	// svelte-ignore state_referenced_locally
+	let followedOperationUuid = $state<string | null>(
+		data.operations.operations.find(
+			(operation) =>
+				pendingPhases.has(operation.phase) &&
+				/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(operation.uuid)
+		)?.uuid ?? null
+	);
+
 	let intent = $state<ManagedActionRequest | null>(null);
 	let intentError = $state<string | null>(null);
 
@@ -122,10 +137,20 @@
 		() => `${data.hostname}/${data.vmUuid}`,
 		async (context, _previousContext, { signal }) => {
 			const [hostname, vmUuid] = context.split('/');
-			const result = await getManagedVMOperations(vmUuid, { hostname, signal });
-			if (context !== `${data.hostname}/${data.vmUuid}`)
-				return { incomplete: true, operations: [] };
+			const result = await getManagedVMOperations(
+				vmUuid,
+				{ hostname, signal },
+				followedOperationUuid
+			);
+			if (context !== `${data.hostname}/${data.vmUuid}` || signal.aborted)
+				return operationsSnapshot;
 			if (result && !isAPIResponse(result)) {
+				const active = result.operations.find(
+					(operation) =>
+						pendingPhases.has(operation.phase) &&
+						/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(operation.uuid)
+				);
+				if (active) followedOperationUuid = active.uuid;
 				operationsSnapshot = result;
 				refreshFailures.operations = false;
 				if (!Object.values(refreshFailures).some(Boolean)) lastError = null;
@@ -171,6 +196,12 @@
 		};
 		refreshFailures = { detail: false, observation: false, operations: false };
 		operationsSnapshot = data.operations;
+		followedOperationUuid =
+			data.operations.operations.find(
+				(operation) =>
+					pendingPhases.has(operation.phase) &&
+					/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(operation.uuid)
+			)?.uuid ?? null;
 		detailResource.mutate(data.detail);
 		observationResource.mutate(observationSnapshot);
 		operationsResource.mutate(data.operations);
@@ -179,12 +210,6 @@
 		lastError = null;
 	});
 
-	const pendingPhases = new Set<ManagedOperationPhase>([
-		'queued',
-		'running',
-		'outcome-pending',
-		'recovery-required'
-	]);
 	const pendingOperation = $derived(
 		operations.find((operation) => pendingPhases.has(operation.phase)) ?? null
 	);

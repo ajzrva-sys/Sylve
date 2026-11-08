@@ -73,15 +73,27 @@ export async function getManagedVMObservation(
 
 export async function getManagedVMOperations(
 	uuid: string,
-	options?: NodeAPIDataRequestOptions
+	options?: NodeAPIDataRequestOptions,
+	followedOperationUuid?: string | null
 ): Promise<ManagedOperationHistory | APIResponse> {
-	return await apiRequestResult(
+	const history = await apiRequestResult(
 		`/managed-vms/${uuid}/operations`,
 		ManagedOperationHistorySchema,
 		'GET',
 		undefined,
 		options
 	);
+	if (
+		isAPIResponse(history) ||
+		!followedOperationUuid ||
+		history.operations.some((operation) => operation.uuid === followedOperationUuid)
+	)
+		return history;
+	// An old pending operation may finish outside the newest-50 window. Follow
+	// its authoritative single-operation projection until this view changes.
+	const followed = await getManagedVMOperation(uuid, followedOperationUuid, options);
+	if (isAPIResponse(followed)) return followed;
+	return { ...history, operations: [...history.operations, followed] };
 }
 
 export async function getManagedVMOperation(
