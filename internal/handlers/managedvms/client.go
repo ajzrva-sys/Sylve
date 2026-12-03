@@ -407,7 +407,7 @@ func (c *ExecClient) VM(ctx context.Context, vm string) (*ManagedVMDetail, error
 	case d.CPUHotaddMax <= 0:
 		result.CPUHotaddReason = "CPU hot-add is not configured for this guest"
 	default:
-		result.CPUHotaddReason = "Every configured CPU slot is already online"
+		result.CPUHotaddReason = "Every configured CPU slot is already published"
 	}
 	if historyError != nil || (ops != nil && ops.Incomplete) {
 		result.EligibilityReason = "Operation history incomplete or unavailable"

@@ -215,7 +215,13 @@ func TestExecClientMissingOperationAndUnresolvedPhases(t *testing.T) {
 	}
 	for _, state := range []string{"damaged", "recovery-required", "prepared", "outcome-pending"} {
 		p := projectOperation(nativeOperation{Projection: struct {
-			State string `json:"state"`
+			State  string `json:"state"`
+			Result struct {
+				Slot       int    `json:"slot"`
+				Generation int    `json:"generation"`
+				STA        string `json:"sta"`
+				CPUOnline  int    `json:"cpu_online"`
+			} `json:"result"`
 		}{State: state}})
 		if !operationPending(p.Phase) || p.Phase == OperationFailed {
 			t.Fatalf("uncertainty lost %+v", p)
@@ -256,6 +262,80 @@ func TestExecClientRequiresExplicitReadEnvelope(t *testing.T) {
 		}
 	}
 }
+func TestPublishedCPUSlotDoesNotClaimGuestOnline(t *testing.T) {
+	published := projectOperation(nativeOperation{
+		Action: "cpu-add",
+		Projection: struct {
+			State  string `json:"state"`
+			Result struct {
+				Slot       int    `json:"slot"`
+				Generation int    `json:"generation"`
+				STA        string `json:"sta"`
+				CPUOnline  int    `json:"cpu_online"`
+			} `json:"result"`
+		}{State: "committed", Result: struct {
+			Slot       int    `json:"slot"`
+			Generation int    `json:"generation"`
+			STA        string `json:"sta"`
+			CPUOnline  int    `json:"cpu_online"`
+		}{Slot: 4, Generation: 9, STA: "0f", CPUOnline: 5}},
+	})
+	if published.Phase != OperationSucceeded {
+		t.Fatalf("phase %+v", published)
+	}
+	if published.Outcome != "Published CPU slot 4, generation 9, status 0x0f" {
+		t.Fatalf("outcome %q", published.Outcome)
+	}
+	if strings.Contains(published.Outcome, "online") || strings.Contains(strings.ToLower(published.Outcome), "guest") {
+		t.Fatalf("outcome claims the guest onlined the CPU: %q", published.Outcome)
+	}
+
+	c := helperClient(t, "read")
+	writeClientFixture(t, c, "running", true, false)
+	path := filepath.Join(c.config.StateRoot, "fixture.json")
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fixture map[string]any
+	if json.Unmarshal(raw, &fixture) != nil {
+		t.Fatal("fixture")
+	}
+	definition := fixture["vm"].(map[string]any)["definition"].(map[string]any)
+	definition["cpu_hotadd_max"] = 4
+	definition["runtime"].(map[string]any)["cpu_online"] = 4
+	raw, err = json.Marshal(fixture)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(path, raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	detail, err := c.VM(context.Background(), clientVM)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if detail.CPUHotaddEligible || detail.CPUHotaddReason != "Every configured CPU slot is already published" {
+		t.Fatalf("full slots %+v", detail)
+	}
+	if strings.Contains(detail.CPUHotaddReason, "online") {
+		t.Fatalf("reason says online: %q", detail.CPUHotaddReason)
+	}
+
+	definition["cpu_hotadd_max"] = 8
+	raw, err = json.Marshal(fixture)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(path, raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	detail, err = c.VM(context.Background(), clientVM)
+	if err != nil || !detail.CPUHotaddEligible || detail.CPUHotaddReason != "" {
+		t.Fatalf("open slot %+v %v", detail, err)
+	}
+}
+
 func TestExecClientIncompleteHistoryRetainsRowsAndBlocksPower(t *testing.T) {
 	c := helperClient(t, "read")
 	writeClientFixture(t, c, "defined", true, false)

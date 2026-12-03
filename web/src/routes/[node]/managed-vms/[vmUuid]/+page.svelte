@@ -725,7 +725,7 @@
 				: confirmAction === 'shutdown'
 				? `The guest "${detail.name}" will be asked to stop gracefully. The shutdown waits up to 120 seconds for the guest to retire; if it cannot retire in time, the guest enters a recovery-required state and further power actions stay disabled until the manager recovers it.`
 				: confirmAction === 'cpu-add'
-					? `vCPU ${detail.cpuOnline} will be published to the running guest "${detail.name}". The guest brings that CPU online. The CPUs already running are left in place, and this does not remove a CPU.`
+					? `vCPU ${detail.cpuOnline} is published to the running guest "${detail.name}". Publishing this slot is not the guest onlining the CPU. The CPUs already running are left in place, and this does not remove a CPU.`
 					: confirmAction === 'prepare'
 						? `"${detail.name}" will be prepared once: disks, network, and a CPU hot-add socket. Prepare does not run again after that.`
 						: confirmAction === 'cpu-capacity'
