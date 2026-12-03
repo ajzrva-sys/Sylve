@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -127,16 +128,19 @@ func (c *ExecClient) read(ctx context.Context, sub, vm, operation string, target
 }
 
 type nativeDefinition struct {
-	UUID       string          `json:"vm_uuid"`
-	Name       string          `json:"name"`
-	Generation uint64          `json:"generation"`
-	Profile    string          `json:"profile"`
-	VCPUs      int             `json:"vcpus"`
-	RAMBytes   uint64          `json:"ram_bytes"`
-	Deleted    bool            `json:"deleted"`
-	Expanded   json.RawMessage `json:"expanded_configuration"`
-	Runtime    *struct {
-		Instance string `json:"instance_uuid"`
+	UUID         string          `json:"vm_uuid"`
+	Name         string          `json:"name"`
+	Generation   uint64          `json:"generation"`
+	Profile      string          `json:"profile"`
+	VCPUs        int             `json:"vcpus"`
+	CPUHotaddMax int             `json:"cpu_hotadd_max"`
+	CPUBoot      int             `json:"cpu_boot"`
+	RAMBytes     uint64          `json:"ram_bytes"`
+	Deleted      bool            `json:"deleted"`
+	Expanded     json.RawMessage `json:"expanded_configuration"`
+	Runtime      *struct {
+		Instance  string `json:"instance_uuid"`
+		CPUOnline int    `json:"cpu_online"`
 	} `json:"runtime"`
 	LinkedIncomplete bool            `json:"linked_clone_incomplete"`
 	RestorePending   json.RawMessage `json:"restore_pending"`
@@ -228,7 +232,13 @@ type nativeOperation struct {
 	Damaged    bool         `json:"damaged"`
 	Steps      []nativeStep `json:"steps"`
 	Projection struct {
-		State string `json:"state"`
+		State  string `json:"state"`
+		Result struct {
+			Slot       int    `json:"slot"`
+			Generation int    `json:"generation"`
+			STA        string `json:"sta"`
+			CPUOnline  int    `json:"cpu_online"`
+		} `json:"result"`
 	} `json:"projection"`
 }
 type nativeOperations struct {
@@ -266,7 +276,7 @@ func projectOperation(n nativeOperation) ManagedOperation {
 	switch n.Action {
 	case "stop":
 		action = "shutdown"
-	case "start", "shutdown", "create", "prepare", "define", "checkpoint", "restore", "recover", "delete", "coordinator-start", "coordinator-stop":
+	case "start", "shutdown", "cpu-add", "prepare", "cpu-capacity", "create", "define", "checkpoint", "restore", "recover", "delete", "coordinator-start", "coordinator-stop":
 		action = n.Action
 	}
 	result := ManagedOperation{UUID: n.UUID, Action: action, Phase: phase, CreatedAt: time.Unix(0, n.CreatedNS).UTC(), Steps: []ManagedOperationStep{}}
@@ -284,6 +294,11 @@ func projectOperation(n nativeOperation) ManagedOperation {
 	switch phase {
 	case OperationSucceeded:
 		result.Outcome = "Committed"
+		published := n.Projection.Result
+		if published.STA != "" {
+			result.Outcome = fmt.Sprintf("Published CPU slot %d, generation %d, status 0x%s",
+				published.Slot, published.Generation, published.STA)
+		}
 	case OperationCancelled:
 		result.Outcome = "Cancelled"
 	case OperationReconciled:
@@ -372,12 +387,32 @@ func (c *ExecClient) VM(ctx context.Context, vm string) (*ManagedVMDetail, error
 		result.CurrentOperation = activeSummary(ops.Operations)
 	}
 	blocked := historyError != nil || (ops != nil && ops.Incomplete) || !result.DefinitionReadable || n.Busy || d.Deleted || result.CurrentOperation != nil
+	result.Prepared = present(d.Expanded)
+	result.CPUHotaddMax = d.CPUHotaddMax
+	result.CPUOnline = d.VCPUs
+	if d.CPUBoot > result.CPUOnline {
+		result.CPUOnline = d.CPUBoot
+	}
+	if d.Runtime != nil && d.Runtime.CPUOnline > 0 {
+		result.CPUOnline = d.Runtime.CPUOnline
+	}
 	result.StartEligible = !blocked && observation.Available && observation.Fresh && observation.State == RuntimeNoManagedRuntime && d.Runtime == nil && present(d.Expanded) && !d.LinkedIncomplete && !present(d.RestorePending) && !present(d.RestoreRecovery) && !present(d.Checkpoint)
 	result.ShutdownEligible = !blocked && d.Runtime != nil && observation.Available && observation.Fresh && observation.State == RuntimeRunning && observation.InstanceUUID == d.Runtime.Instance
+	result.CPUHotaddEligible = result.ShutdownEligible && d.CPUHotaddMax > result.CPUOnline && d.CPUHotaddMax <= 32
+	switch {
+	case result.CPUHotaddEligible:
+		result.CPUHotaddReason = ""
+	case !result.ShutdownEligible:
+		result.CPUHotaddReason = "The guest must be running"
+	case d.CPUHotaddMax <= 0:
+		result.CPUHotaddReason = "CPU hot-add is not configured for this guest"
+	default:
+		result.CPUHotaddReason = "Every configured CPU slot is already online"
+	}
 	if historyError != nil || (ops != nil && ops.Incomplete) {
 		result.EligibilityReason = "Operation history incomplete or unavailable"
 	}
-	if result.StartEligible || result.ShutdownEligible {
+	if result.StartEligible || result.ShutdownEligible || result.CPUHotaddEligible {
 		result.EligibilityReason = ""
 	}
 	return result, nil
@@ -414,7 +449,7 @@ func (c *ExecClient) Inventory(ctx context.Context) (*ManagedInventory, error) {
 			result.VMs = append(result.VMs, ManagedVMSummary{UUID: row.UUID, Name: row.Name, ConfigGeneration: row.Generation, Profile: row.Profile, InstanceUUID: row.Instance, State: RuntimeUnknown, EligibilityReason: "Guest details unavailable"})
 			continue
 		}
-		result.VMs = append(result.VMs, ManagedVMSummary{UUID: d.UUID, Name: d.Name, ConfigGeneration: d.ConfigGeneration, Profile: d.Profile, VCPUs: d.VCPUs, RAMBytes: d.RAMBytes, State: d.Observation.State, InstanceUUID: d.Observation.InstanceUUID, ObservedAt: d.Observation.ObservedAt, Fresh: d.Observation.Fresh, StartEligible: d.StartEligible, ShutdownEligible: d.ShutdownEligible, EligibilityReason: d.EligibilityReason, CurrentOperation: d.CurrentOperation})
+		result.VMs = append(result.VMs, ManagedVMSummary{UUID: d.UUID, Name: d.Name, ConfigGeneration: d.ConfigGeneration, Profile: d.Profile, VCPUs: d.VCPUs, CPUOnline: d.CPUOnline, CPUHotaddMax: d.CPUHotaddMax, RAMBytes: d.RAMBytes, State: d.Observation.State, InstanceUUID: d.Observation.InstanceUUID, ObservedAt: d.Observation.ObservedAt, Fresh: d.Observation.Fresh, Prepared: d.Prepared, StartEligible: d.StartEligible, ShutdownEligible: d.ShutdownEligible, CPUHotaddEligible: d.CPUHotaddEligible, CPUHotaddReason: d.CPUHotaddReason, EligibilityReason: d.EligibilityReason, CurrentOperation: d.CurrentOperation})
 	}
 	return result, nil
 }
@@ -423,10 +458,16 @@ func validAction(vm string, r ManagedActionRequest) bool {
 	if !canonicalUUID.MatchString(vm) || !canonicalUUID.MatchString(r.OperationUUID) || r.ExpectedGeneration == 0 {
 		return false
 	}
-	if r.Action == "start" {
-		return r.ExpectedInstanceUUID == nil
+	switch r.Action {
+	case "start", "prepare":
+		return r.ExpectedInstanceUUID == nil && r.CPUHotaddMax == nil
+	case "cpu-capacity":
+		return r.ExpectedInstanceUUID == nil && r.CPUHotaddMax != nil && *r.CPUHotaddMax > 1 && *r.CPUHotaddMax <= 32
+	case "shutdown", "cpu-add", "recover":
+		return r.ExpectedInstanceUUID != nil && canonicalUUID.MatchString(*r.ExpectedInstanceUUID) && r.CPUHotaddMax == nil
+	default:
+		return false
 	}
-	return r.Action == "shutdown" && r.ExpectedInstanceUUID != nil && canonicalUUID.MatchString(*r.ExpectedInstanceUUID)
 }
 func actionError(code string) error {
 	switch code {

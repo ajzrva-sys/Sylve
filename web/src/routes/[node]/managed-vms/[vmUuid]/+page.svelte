@@ -176,8 +176,8 @@
 
 	let refreshFailures = $state({ detail: false, observation: false, operations: false });
 	let lastError = $state<{ message: string; at: Date } | null>(null);
-	let submittingAction = $state<'start' | 'shutdown' | null>(null);
-	let confirmAction = $state<'start' | 'shutdown' | null>(null);
+	let submittingAction = $state<'start' | 'shutdown' | 'cpu-add' | 'prepare' | 'cpu-capacity' | 'recover' | null>(null);
+	let confirmAction = $state<'start' | 'shutdown' | 'cpu-add' | 'prepare' | 'cpu-capacity' | 'recover' | null>(null);
 	let currentHostname = untrack(() => `${data.hostname}/${data.vmUuid}`);
 	let pageGeneration = 0;
 
@@ -346,10 +346,18 @@
 			Boolean(pendingOperation)
 	);
 
-	function openConfirm(action: 'start' | 'shutdown') {
+	let capacity = $state(2);
+	let capacityVm = '';
+
+	function openConfirm(action: 'start' | 'shutdown' | 'cpu-add' | 'prepare' | 'cpu-capacity' | 'recover') {
 		if (!detail || actionBusy) return;
 		if (action === 'start' && !detail.startEligible) return;
 		if (action === 'shutdown' && !detail.shutdownEligible) return;
+		if (action === 'cpu-add' && !detail.cpuHotaddEligible) return;
+		if (action === 'recover' && detail.observation.state !== 'recovery-required') return;
+		if (action === 'prepare' && (detail.prepared || detail.observation.state === 'running')) return;
+		if (action === 'cpu-capacity' && detail.observation.state === 'running') return;
+		if (action === 'cpu-capacity' && (Number(capacity) <= detail.vcpus || Number(capacity) > 32)) return;
 		confirmAction = action;
 	}
 
@@ -365,7 +373,11 @@
 				operation_uuid: crypto.randomUUID(),
 				action,
 				expected_generation: detail.configGeneration,
-				expected_instance_uuid: action === 'shutdown' ? observation.instanceUuid : null
+				expected_instance_uuid:
+					action === 'shutdown' || action === 'cpu-add' || action === 'recover'
+						? observation.instanceUuid
+						: null,
+				...(action === 'cpu-capacity' ? { cpu_hotadd_max: Number(capacity) } : {})
 			};
 			saveManagedIntent(requestHostname, data.vmUuid, request);
 			intent = request;
@@ -384,7 +396,19 @@
 				await operationsResource.refetch();
 				return;
 			}
-			toast.success(`${action === 'start' ? 'Start' : 'Shutdown'} requested for ${detail.name}`, {
+			const label =
+				action === 'start'
+					? 'Start'
+					: action === 'cpu-add'
+						? 'CPU add'
+						: action === 'prepare'
+							? 'Prepare'
+							: action === 'cpu-capacity'
+								? 'CPU capacity'
+								: action === 'recover'
+									? 'Recover'
+									: 'Shutdown';
+			toast.success(`${label} requested for ${detail.name}`, {
 				position: 'bottom-center'
 			});
 			await Promise.all([
@@ -399,6 +423,13 @@
 			if (generation === pageGeneration) submittingAction = null;
 		}
 	}
+
+	$effect(() => {
+		if (!detail || capacityVm === detail.uuid) return;
+		capacityVm = detail.uuid;
+		const next = detail.cpuHotaddMax > detail.vcpus ? detail.cpuHotaddMax : detail.vcpus + 1;
+		capacity = Math.min(32, Math.max(detail.vcpus + 1, next));
+	});
 
 	$effect(() => {
 		const hostname = data.hostname;
@@ -490,6 +521,14 @@
 				<div class="flex items-center gap-2">
 					<Button
 						variant="secondary"
+						disabled={detail.prepared || detail.observation.state === 'running' || actionBusy}
+						title={detail.prepared ? 'This guest is already prepared' : 'Prepare disks, network, and CPU hot-add'}
+						onclick={() => openConfirm('prepare')}
+					>
+						Prepare
+					</Button>
+					<Button
+						variant="secondary"
 						disabled={!detail.startEligible || actionBusy}
 						title={detail.eligibilityReason || 'Start the guest'}
 						onclick={() => openConfirm('start')}
@@ -503,6 +542,26 @@
 						onclick={() => openConfirm('shutdown')}
 					>
 						Shutdown
+					</Button>
+					{#if observation.state === 'recovery-required'}
+						<Button
+							variant="secondary"
+							disabled={actionBusy}
+							title="Ask the manager to recover this guest"
+							onclick={() => openConfirm('recover')}
+						>
+							Recover
+						</Button>
+					{/if}
+					<Button
+						variant="secondary"
+						disabled={!detail.cpuHotaddEligible || actionBusy}
+						title={detail.cpuHotaddEligible
+							? `Publish vCPU ${detail.cpuOnline}`
+							: detail.cpuHotaddReason}
+						onclick={() => openConfirm('cpu-add')}
+					>
+						Add CPU
 					</Button>
 				</div>
 			</div>
@@ -518,7 +577,30 @@
 				</div>
 				<div>
 					<div class="text-muted-foreground text-xs">vCPUs</div>
-					<div class="mt-1 font-medium">{detail.vcpus}</div>
+					<div class="mt-1 flex items-center gap-2 font-medium">
+						<span>
+							{detail.cpuOnline}{#if detail.cpuHotaddMax > detail.vcpus}
+								<span class="text-muted-foreground"> / {detail.cpuHotaddMax}</span>
+							{/if}
+						</span>
+						{#if detail.observation.state !== 'running'}
+							<input
+								class="border-input bg-background h-8 w-16 rounded-md border px-2 text-sm"
+								type="number"
+								min={detail.vcpus + 1}
+								max="32"
+								bind:value={capacity}
+								aria-label="CPU hot-add capacity"
+							/>
+							<Button
+								variant="outline"
+								disabled={actionBusy || capacity <= detail.vcpus || capacity > 32}
+								onclick={() => openConfirm('cpu-capacity')}
+							>
+								Set capacity
+							</Button>
+						{/if}
+					</div>
 				</div>
 				<div>
 					<div class="text-muted-foreground text-xs">RAM</div>
@@ -627,11 +709,39 @@
 
 		<AlertDialog
 			open={confirmAction !== null}
-			title={confirmAction === 'shutdown' ? `Shut down ${detail.name}?` : `Start ${detail.name}?`}
-			description={confirmAction === 'shutdown'
+			title={confirmAction === 'shutdown'
+				? `Shut down ${detail.name}?`
+				: confirmAction === 'recover'
+					? `Recover ${detail.name}?`
+				: confirmAction === 'cpu-add'
+					? `Add a CPU to ${detail.name}?`
+					: confirmAction === 'prepare'
+						? `Prepare ${detail.name}?`
+						: confirmAction === 'cpu-capacity'
+							? `Set CPU capacity for ${detail.name}?`
+							: `Start ${detail.name}?`}
+			description={confirmAction === 'recover'
+				? `The manager will recover the guest "${detail.name}" from its recovery-required state.`
+				: confirmAction === 'shutdown'
 				? `The guest "${detail.name}" will be asked to stop gracefully. The shutdown waits up to 120 seconds for the guest to retire; if it cannot retire in time, the guest enters a recovery-required state and further power actions stay disabled until the manager recovers it.`
-				: `The guest "${detail.name}" will be started with its current configuration (generation ${detail.configGeneration}). Starting can take a while; the operation journal below tracks each step.`}
-			confirmLabel={confirmAction === 'shutdown' ? 'Shut down' : 'Start'}
+				: confirmAction === 'cpu-add'
+					? `vCPU ${detail.cpuOnline} will be published to the running guest "${detail.name}". The guest brings that CPU online. The CPUs already running are left in place, and this does not remove a CPU.`
+					: confirmAction === 'prepare'
+						? `"${detail.name}" will be prepared once: disks, network, and a CPU hot-add socket. Prepare does not run again after that.`
+						: confirmAction === 'cpu-capacity'
+							? `The hot-add capacity for "${detail.name}" becomes ${capacity}. The guest is stopped, so the next start uses that capacity.`
+							: `The guest "${detail.name}" will be started with its current configuration (generation ${detail.configGeneration}). Starting can take a while; the operation journal below tracks each step.`}
+			confirmLabel={confirmAction === 'shutdown'
+				? 'Shut down'
+				: confirmAction === 'recover'
+					? 'Recover'
+				: confirmAction === 'cpu-add'
+					? 'Add CPU'
+					: confirmAction === 'prepare'
+						? 'Prepare'
+						: confirmAction === 'cpu-capacity'
+							? 'Set capacity'
+							: 'Start'}
 			loading={submittingAction !== null}
 			actions={{
 				onConfirm: () => submitAction(),

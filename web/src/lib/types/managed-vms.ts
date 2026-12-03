@@ -54,13 +54,18 @@ export const ManagedVMSummarySchema = z.object({
 	configGeneration: z.number().int().nonnegative(),
 	profile: z.string(),
 	vcpus: z.number().int().nonnegative(),
+	cpuOnline: z.number().int().nonnegative(),
+	cpuHotaddMax: z.number().int().nonnegative(),
 	ramBytes: z.number().int().nonnegative(),
 	state: ManagedRuntimeStateSchema,
 	instanceUuid: z.string(),
 	observedAt: z.string().nullable(),
 	fresh: z.boolean(),
+	prepared: z.boolean(),
 	startEligible: z.boolean(),
 	shutdownEligible: z.boolean(),
+	cpuHotaddEligible: z.boolean(),
+	cpuHotaddReason: z.string(),
 	eligibilityReason: z.string(),
 	currentOperation: ManagedOperationSummarySchema.nullable()
 });
@@ -88,12 +93,17 @@ export const ManagedVMDetailSchema = z.object({
 	configGeneration: z.number().int().nonnegative(),
 	profile: z.string(),
 	vcpus: z.number().int().nonnegative(),
+	cpuOnline: z.number().int().nonnegative(),
+	cpuHotaddMax: z.number().int().nonnegative(),
 	ramBytes: z.number().int().nonnegative(),
 	definitionReadable: z.boolean(),
 	definitionReason: z.string(),
 	observation: ManagedObservationSchema,
+	prepared: z.boolean(),
 	startEligible: z.boolean(),
 	shutdownEligible: z.boolean(),
+	cpuHotaddEligible: z.boolean(),
+	cpuHotaddReason: z.string(),
 	eligibilityReason: z.string(),
 	currentOperation: ManagedOperationSummarySchema.nullable()
 });
@@ -112,11 +122,28 @@ export type ManagedOperation = z.infer<typeof ManagedOperationSchema>;
 export const ManagedActionRequestSchema = z
 	.object({
 		operation_uuid: z.uuid(),
-		action: z.enum(['start', 'shutdown']),
+		action: z.enum(['start', 'shutdown', 'cpu-add', 'prepare', 'cpu-capacity', 'recover']),
 		expected_generation: z.number().int().positive(),
-		expected_instance_uuid: z.uuid().nullable()
+		expected_instance_uuid: z.uuid().nullable(),
+		cpu_hotadd_max: z.number().int().min(2).max(32).optional()
 	})
-	.strict();
+	.strict()
+	.superRefine((value, context) => {
+		if (value.action === 'cpu-capacity' && value.cpu_hotadd_max === undefined) {
+			context.addIssue({
+				code: 'custom',
+				path: ['cpu_hotadd_max'],
+				message: 'cpu-capacity requires cpu_hotadd_max'
+			});
+		}
+		if (value.action !== 'cpu-capacity' && value.cpu_hotadd_max !== undefined) {
+			context.addIssue({
+				code: 'custom',
+				path: ['cpu_hotadd_max'],
+				message: 'cpu_hotadd_max is only valid for cpu-capacity'
+			});
+		}
+	});
 export type ManagedActionRequest = z.infer<typeof ManagedActionRequestSchema>;
 
 export const ManagedActionResponseSchema = z.object({
@@ -163,7 +190,8 @@ export function sameManagedIntent(
 		left.operation_uuid === right.operation_uuid &&
 		left.action === right.action &&
 		left.expected_generation === right.expected_generation &&
-		left.expected_instance_uuid === right.expected_instance_uuid
+		left.expected_instance_uuid === right.expected_instance_uuid &&
+		left.cpu_hotadd_max === right.cpu_hotadd_max
 	);
 }
 // An older journal response must never delete a replacement request.

@@ -43,6 +43,7 @@ type fakeManager struct {
 	actionCalls      int
 	lastAction       string
 	lastActionUUID   string
+	lastRequest      ManagedActionRequest
 }
 
 func (f *fakeManager) Inventory(ctx context.Context) (*ManagedInventory, error) {
@@ -74,6 +75,7 @@ func (f *fakeManager) Action(ctx context.Context, vmUUID string, request Managed
 	f.actionCalls++
 	f.lastAction = request.Action
 	f.lastActionUUID = vmUUID
+	f.lastRequest = request
 	return f.actionResp, f.actionErr
 }
 
@@ -444,6 +446,118 @@ func TestActionStartHappyPath(t *testing.T) {
 	}
 	if fake.lastAction != "start" || fake.lastActionUUID != "11111111-1111-4111-8111-111111111111" {
 		t.Fatalf("manager invoked with action=%q uuid=%q, want start/vm-1", fake.lastAction, fake.lastActionUUID)
+	}
+}
+
+func TestActionCPUAddReachesManager(t *testing.T) {
+	fake := &fakeManager{actionResp: &ManagedActionResponse{
+		Accepted:      true,
+		OperationUUID: "op-9",
+		Action:        "cpu-add",
+		Phase:         OperationQueued,
+	}}
+	r := newHandlerTestRouter(t, enabledHandler(fake))
+
+	rr := testutil.PerformJSONRequest(t, r, http.MethodPost, "/api/managed-vms/11111111-1111-4111-8111-111111111111/actions", []byte(`{"operation_uuid":"33333333-3333-4333-8333-333333333333","action":"cpu-add","expected_generation":1,"expected_instance_uuid":"44444444-4444-4444-8444-444444444444"}`))
+	if rr.Code != http.StatusAccepted {
+		t.Fatalf("status = %d, want %d: %s", rr.Code, http.StatusAccepted, rr.Body.String())
+	}
+	if fake.lastAction != "cpu-add" {
+		t.Fatalf("manager action = %q, want cpu-add", fake.lastAction)
+	}
+}
+
+func TestActionPrepareReachesManager(t *testing.T) {
+	fake := &fakeManager{actionResp: &ManagedActionResponse{
+		Accepted: true, OperationUUID: "op-9", Action: "prepare", Phase: OperationQueued,
+	}}
+	r := newHandlerTestRouter(t, enabledHandler(fake))
+	rr := testutil.PerformJSONRequest(t, r, http.MethodPost, "/api/managed-vms/11111111-1111-4111-8111-111111111111/actions", []byte(`{"operation_uuid":"33333333-3333-4333-8333-333333333333","action":"prepare","expected_generation":1,"expected_instance_uuid":null}`))
+	if rr.Code != http.StatusAccepted {
+		t.Fatalf("status = %d, want %d: %s", rr.Code, http.StatusAccepted, rr.Body.String())
+	}
+	if fake.lastAction != "prepare" {
+		t.Fatalf("manager action = %q, want prepare", fake.lastAction)
+	}
+}
+
+func TestActionCPUCapacityReachesManager(t *testing.T) {
+	fake := &fakeManager{actionResp: &ManagedActionResponse{
+		Accepted: true, OperationUUID: "op-9", Action: "cpu-capacity", Phase: OperationQueued,
+	}}
+	r := newHandlerTestRouter(t, enabledHandler(fake))
+	rr := testutil.PerformJSONRequest(t, r, http.MethodPost, "/api/managed-vms/11111111-1111-4111-8111-111111111111/actions", []byte(`{"operation_uuid":"33333333-3333-4333-8333-333333333333","action":"cpu-capacity","expected_generation":1,"expected_instance_uuid":null,"cpu_hotadd_max":4}`))
+	if rr.Code != http.StatusAccepted {
+		t.Fatalf("status = %d, want %d: %s", rr.Code, http.StatusAccepted, rr.Body.String())
+	}
+	if fake.lastAction != "cpu-capacity" || fake.lastRequest.CPUHotaddMax == nil || *fake.lastRequest.CPUHotaddMax != 4 {
+		t.Fatalf("manager request = %+v", fake.lastRequest)
+	}
+}
+
+func TestActionCPUCapacityRequiresMaximum(t *testing.T) {
+	fake := &fakeManager{}
+	r := newHandlerTestRouter(t, enabledHandler(fake))
+	rr := testutil.PerformJSONRequest(t, r, http.MethodPost, "/api/managed-vms/11111111-1111-4111-8111-111111111111/actions", []byte(`{"operation_uuid":"33333333-3333-4333-8333-333333333333","action":"cpu-capacity","expected_generation":1,"expected_instance_uuid":null}`))
+	if rr.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want %d", rr.Code, http.StatusBadRequest)
+	}
+	if fake.actionCalls != 0 {
+		t.Fatal("cpu-capacity without a maximum must not reach the manager")
+	}
+}
+
+func TestActionCPUAddRequiresInstance(t *testing.T) {
+	fake := &fakeManager{}
+	r := newHandlerTestRouter(t, enabledHandler(fake))
+
+	rr := testutil.PerformJSONRequest(t, r, http.MethodPost, "/api/managed-vms/11111111-1111-4111-8111-111111111111/actions", []byte(`{"operation_uuid":"33333333-3333-4333-8333-333333333333","action":"cpu-add","expected_generation":1,"expected_instance_uuid":null}`))
+	if rr.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want %d", rr.Code, http.StatusBadRequest)
+	}
+	if fake.actionCalls != 0 {
+		t.Fatal("cpu-add without an instance must not reach the manager")
+	}
+}
+
+func TestActionRecoverReachesManager(t *testing.T) {
+	fake := &fakeManager{actionResp: &ManagedActionResponse{
+		Accepted: true, OperationUUID: "op-9", Action: "recover", Phase: OperationQueued,
+	}}
+	r := newHandlerTestRouter(t, enabledHandler(fake))
+	body := []byte(`{"operation_uuid":"33333333-3333-4333-8333-333333333333","action":"recover","expected_generation":1,"expected_instance_uuid":"44444444-4444-4444-8444-444444444444"}`)
+	rr := testutil.PerformJSONRequest(t, r, http.MethodPost, "/api/managed-vms/11111111-1111-4111-8111-111111111111/actions", body)
+	if rr.Code != http.StatusAccepted {
+		t.Fatalf("status = %d, want %d: %s", rr.Code, http.StatusAccepted, rr.Body.String())
+	}
+	if fake.actionCalls != 1 || fake.lastAction != "recover" || fake.lastRequest.ExpectedInstanceUUID == nil {
+		t.Fatalf("manager request = %+v calls=%d", fake.lastRequest, fake.actionCalls)
+	}
+}
+
+func TestActionRecoverExtraFieldDoesNotReachManager(t *testing.T) {
+	fake := &fakeManager{}
+	r := newHandlerTestRouter(t, enabledHandler(fake))
+	body := []byte(`{"operation_uuid":"33333333-3333-4333-8333-333333333333","action":"recover","expected_generation":1,"expected_instance_uuid":"44444444-4444-4444-8444-444444444444","note":"extra"}`)
+	rr := testutil.PerformJSONRequest(t, r, http.MethodPost, "/api/managed-vms/11111111-1111-4111-8111-111111111111/actions", body)
+	if rr.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want %d", rr.Code, http.StatusBadRequest)
+	}
+	if fake.actionCalls != 0 {
+		t.Fatal("recover with an extra field must not reach the manager")
+	}
+}
+
+func TestActionRecoverWithoutInstanceDoesNotReachManager(t *testing.T) {
+	fake := &fakeManager{}
+	r := newHandlerTestRouter(t, enabledHandler(fake))
+	body := []byte(`{"operation_uuid":"33333333-3333-4333-8333-333333333333","action":"recover","expected_generation":1,"expected_instance_uuid":null}`)
+	rr := testutil.PerformJSONRequest(t, r, http.MethodPost, "/api/managed-vms/11111111-1111-4111-8111-111111111111/actions", body)
+	if rr.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want %d", rr.Code, http.StatusBadRequest)
+	}
+	if fake.actionCalls != 0 {
+		t.Fatal("recover rejected by the action validator must not reach the manager")
 	}
 }
 
