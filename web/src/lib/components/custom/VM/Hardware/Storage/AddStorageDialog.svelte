@@ -167,7 +167,11 @@
 				if (properties.name === suggestedImageName) properties.name = '';
 				suggestedImageName = '';
 			}
-			if (properties.diskType !== 'raw' && properties.diskType !== 'zvol') {
+			if (
+				properties.diskType !== 'raw' &&
+				properties.diskType !== 'zvol' &&
+				properties.diskType !== 'vmdk'
+			) {
 				properties.diskType = 'zvol';
 			}
 			if (properties.emulation === 'ahci-cd' || properties.emulation === 'virtio-9p') {
@@ -223,7 +227,7 @@
 	}
 
 	function setBacking(value: string) {
-		properties.diskType = value as 'raw' | 'zvol';
+		properties.diskType = value as 'raw' | 'zvol' | 'vmdk';
 	}
 
 	let preview = $derived.by((): OperationPreviewData => {
@@ -335,7 +339,7 @@
 					downloadUUID: imageCombobox.value,
 					name,
 					pool: properties.pool,
-					storageType: properties.diskType as 'raw' | 'zvol',
+					storageType: properties.diskType as 'raw' | 'zvol' | 'vmdk',
 					emulation: properties.emulation as WritableStorageEmulation,
 					bootOrder: bootOrder ?? undefined,
 					...(targetSize !== undefined ? { size: targetSize } : {})
@@ -356,7 +360,7 @@
 					}
 					request = {
 						attachType: 'new',
-						storageType: properties.diskType as 'raw' | 'zvol',
+						storageType: properties.diskType as 'raw' | 'zvol' | 'vmdk',
 						name,
 						size: parsedSize,
 						pool: properties.pool,

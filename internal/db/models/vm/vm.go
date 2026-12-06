@@ -30,10 +30,15 @@ type VMStorageType string
 const (
 	VMStorageTypeRaw                        VMStorageType = "raw"
 	VMStorageTypeZVol                       VMStorageType = "zvol"
+	VMStorageTypeVMDK                       VMStorageType = "vmdk"
 	VMStorageTypeDiskImage                  VMStorageType = "image"
 	VMStorageTypeFilesystem                 VMStorageType = "filesystem"
 	ReplicationFilesystemStorageUnsupported               = "replication_vm_filesystem_storage_not_supported"
 )
+
+func (t VMStorageType) IsManagedDisk() bool {
+	return t == VMStorageTypeRaw || t == VMStorageTypeZVol || t == VMStorageTypeVMDK
+}
 
 type VMTemplateStorage struct {
 	SourceStorageID uint                   `json:"sourceStorageId"`

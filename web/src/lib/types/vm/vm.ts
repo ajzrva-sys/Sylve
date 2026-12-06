@@ -71,7 +71,7 @@ export interface CreateData {
 	};
 }
 
-export type VMStorageType = 'raw' | 'zvol' | 'image' | 'filesystem';
+export type VMStorageType = 'raw' | 'zvol' | 'vmdk' | 'image' | 'filesystem';
 export type VMStorageEmulationType = 'virtio-blk' | 'virtio-9p' | 'ahci-hd' | 'ahci-cd' | 'nvme';
 
 export const VMStorageDatasetSchema = z.object({
@@ -85,7 +85,7 @@ export const VMStorageSchema = z.object({
 	id: z.number().int(),
 	vmId: z.number().int().optional(),
 	name: z.string().optional(),
-	type: z.enum(['raw', 'zvol', 'image', 'filesystem']),
+	type: z.enum(['raw', 'zvol', 'vmdk', 'image', 'filesystem']),
 	enable: z.boolean().optional().default(true),
 	uuid: z.string().optional(),
 	pool: z.string().optional().default(''),
@@ -220,7 +220,7 @@ export const SimpleVmTemplateSchema = z.object({
 export const VMTemplateStorageSchema = z.object({
 	sourceStorageId: z.number().int(),
 	name: z.string().optional().default(''),
-	type: z.enum(['raw', 'zvol', 'image']),
+	type: z.enum(['raw', 'zvol', 'vmdk', 'image']),
 	emulation: z.enum(['virtio-blk', 'ahci-hd', 'ahci-cd', 'nvme']),
 	pool: z.string(),
 	size: z.number(),

@@ -203,7 +203,9 @@
 	let deleteBacking = $state(false);
 	let deleteLoading = $state(false);
 	let selectedRow = $derived(activeRows.length === 1 ? activeRows[0] : null);
-	let canDeleteBacking = $derived(deleteTarget?.kind === 'raw' || deleteTarget?.kind === 'zvol');
+	let canDeleteBacking = $derived(
+		deleteTarget?.kind === 'raw' || deleteTarget?.kind === 'vmdk' || deleteTarget?.kind === 'zvol'
+	);
 	let operationLoading = $derived(connectionLoading || deleteLoading);
 
 	watch(

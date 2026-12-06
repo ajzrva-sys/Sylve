@@ -40,6 +40,8 @@ export function generateTableData(
 						return renderWithIcon('carbon:volume-block-storage', 'ZVOL', 'text-muted-foreground');
 					case 'raw':
 						return renderWithIcon('carbon:document', 'RAW', 'text-muted-foreground');
+					case 'vmdk':
+						return renderWithIcon('mdi:harddisk', 'VMDK', 'text-muted-foreground');
 					case 'image':
 						return renderWithIcon('tdesign:cd-filled', 'Media', 'text-muted-foreground');
 					case 'filesystem':
@@ -131,10 +133,13 @@ export function generateTableData(
 			size = download ? download.size : 0;
 
 			name = storage.name?.trim() ? `${storage.name.trim()} (${downloadName})` : downloadName;
-		} else if (storage.type === 'zvol' || storage.type === 'raw') {
+		} else if (storage.type === 'zvol' || storage.type === 'raw' || storage.type === 'vmdk') {
 			if (storage.type === 'zvol') {
 				zvolCount++;
 				name = storage.name ? storage.name : `ZFS Volume - ${zvolCount}`;
+			} else if (storage.type === 'vmdk') {
+				rawCount++;
+				name = storage.name ? storage.name : `VMDK - ${rawCount}`;
 			} else if (storage.type === 'raw') {
 				rawCount++;
 				name = storage.name ? storage.name : `Raw Disk - ${rawCount}`;
@@ -159,6 +164,15 @@ export function generateTableData(
 			const datasetStorageID = datasetName.match(/\/raw-(\d+)$/)?.[1] || storage.id;
 			path = dataset?.mountpoint
 				? `${dataset.mountpoint.replace(/\/$/, '')}/${datasetStorageID}.img`
+				: datasetName;
+		} else if (storage.type === 'vmdk') {
+			const datasetName =
+				storage.dataset?.name ||
+				`${storage.pool}/sylve/virtual-machines/${vm.rid}/vmdk-${storage.id}`;
+			const dataset = datasets.find((item) => item.name === datasetName);
+			const datasetStorageID = datasetName.match(/\/vmdk-(\d+)$/)?.[1] || storage.id;
+			path = dataset?.mountpoint
+				? `${dataset.mountpoint.replace(/\/$/, '')}/${datasetStorageID}.vmdk`
 				: datasetName;
 		} else if (storage.type === 'zvol') {
 			const datasetName =

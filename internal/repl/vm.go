@@ -79,7 +79,7 @@ func handleVms(ctx *Context, args []string) {
 	if len(cleanArgs) == 0 {
 		printSubHelp(ctx, "vms", []cmdHelp{
 			{"list", "List all VMs"},
-			{"create [--file <host-path>] --rid <1-9999> --name <name> [--storage-type <none|raw|zvol>] [core flags]", "Create from common flags or strict JSON; flags override JSON and absolute host paths are recommended"},
+			{"create [--file <host-path>] --rid <1-9999> --name <name> [--storage-type <none|raw|zvol|vmdk>] [core flags]", "Create from common flags or strict JSON; flags override JSON and absolute host paths are recommended"},
 			{"get <rid>", "Get VM details"},
 			{"start <rid>", "Start a VM"},
 			{"stop <rid>", "Force-stop a VM"},

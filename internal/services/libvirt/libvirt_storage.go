@@ -27,6 +27,7 @@ import (
 	"github.com/alchemillahq/sylve/internal/zfsutil"
 	qemuimg "github.com/alchemillahq/sylve/pkg/qemu-img"
 	"github.com/alchemillahq/sylve/pkg/utils"
+	"github.com/alchemillahq/sylve/pkg/vmdkfile"
 
 	"github.com/beevik/etree"
 	"gorm.io/gorm"
@@ -341,6 +342,52 @@ func (s *Service) resolveRawStorageImagePath(
 	return filepath.Join(mountpoint, fmt.Sprintf("%d.img", imageID)), nil
 }
 
+func (s *Service) resolveVMDKStoragePath(
+	ctx context.Context,
+	db *gorm.DB,
+	rid uint,
+	storage vmModels.Storage,
+) (string, error) {
+	if storage.Type != vmModels.VMStorageTypeVMDK {
+		return "", fmt.Errorf("storage_is_not_vmdk")
+	}
+	if s == nil || s.GZFS == nil || s.GZFS.ZFS == nil {
+		return "", fmt.Errorf("gzfs_not_initialized")
+	}
+
+	var mountpoint string
+	if storage.DatasetID != nil && *storage.DatasetID > 0 {
+		var err error
+		mountpoint, err = s.resolveFilesystemSourcePathWithDB(ctx, db, storage)
+		if err != nil {
+			return "", fmt.Errorf("failed_to_resolve_vmdk_dataset_mountpoint: %w", err)
+		}
+	} else {
+		datasetName := strings.TrimSpace(storage.Dataset.Name)
+		if datasetName == "" {
+			pool := strings.TrimSpace(storage.Pool)
+			if pool == "" {
+				pool = strings.TrimSpace(storage.Dataset.Pool)
+			}
+			if pool == "" {
+				return "", fmt.Errorf("vmdk_storage_pool_missing")
+			}
+			datasetName = fmt.Sprintf("%s/sylve/virtual-machines/%d/vmdk-%d", pool, rid, storage.ID)
+		}
+		var err error
+		mountpoint, err = s.resolveFilesystemDatasetMountpoint(ctx, datasetName)
+		if err != nil {
+			return "", fmt.Errorf("failed_to_resolve_vmdk_dataset_mountpoint: %w", err)
+		}
+	}
+
+	imageID := storage.ID
+	if id := storageIDFromDataset(storage.Dataset.Name, "vmdk"); id != 0 {
+		imageID = uint(id)
+	}
+	return filepath.Join(mountpoint, fmt.Sprintf("%d.vmdk", imageID)), nil
+}
+
 func (s *Service) CreateVMDisk(rid uint, storage vmModels.Storage, ctx context.Context) error {
 	_, _, err := s.createVMDiskWithDB(rid, storage, ctx, s.DB, false)
 	return err
@@ -382,10 +429,14 @@ func (s *Service) createVMDiskWithDB(
 	datasetName := strings.TrimSpace(storage.Dataset.Name)
 	var datasetType gzfs.DatasetType
 	switch storage.Type {
-	case vmModels.VMStorageTypeRaw:
+	case vmModels.VMStorageTypeRaw, vmModels.VMStorageTypeVMDK:
 		datasetType = gzfs.DatasetTypeFilesystem
 		if datasetName == "" {
-			datasetName = fmt.Sprintf("%s/sylve/virtual-machines/%d/raw-%d", target.Name, rid, storage.ID)
+			kind := "raw"
+			if storage.Type == vmModels.VMStorageTypeVMDK {
+				kind = "vmdk"
+			}
+			datasetName = fmt.Sprintf("%s/sylve/virtual-machines/%d/%s-%d", target.Name, rid, kind, storage.ID)
 		}
 	case vmModels.VMStorageTypeZVol:
 		datasetType = gzfs.DatasetTypeVolume
@@ -432,7 +483,7 @@ func (s *Service) createVMDiskWithDB(
 		}
 
 		switch storage.Type {
-		case vmModels.VMStorageTypeRaw:
+		case vmModels.VMStorageTypeRaw, vmModels.VMStorageTypeVMDK:
 			props["atime"] = "off"
 			dataset, err = s.GZFS.ZFS.CreateFilesystem(ctx, datasetName, utils.MergeMaps(props, map[string]string{
 				"recordsize": recordSize,
@@ -485,6 +536,28 @@ func (s *Service) createVMDiskWithDB(
 			}
 		} else if err != nil {
 			return cleanupCreatedDataset(fmt.Errorf("failed_to_stat_raw_image_file: %w", err))
+		}
+	}
+	if storage.Type == vmModels.VMStorageTypeVMDK {
+		if err := dataset.Mount(ctx, false); err != nil &&
+			!strings.Contains(strings.ToLower(err.Error()), "already mounted") {
+			return cleanupCreatedDataset(fmt.Errorf("failed_to_mount_vmdk_child_dataset: %w", err))
+		}
+		mountpoint, err := zfsutil.FilesystemMountpoint(dataset)
+		if err != nil {
+			return cleanupCreatedDataset(err)
+		}
+		imageID := storage.ID
+		if id := storageIDFromDataset(dataset.Name, "vmdk"); id != 0 {
+			imageID = uint(id)
+		}
+		descriptor := filepath.Join(mountpoint, fmt.Sprintf("%d.vmdk", imageID))
+		if _, err := os.Stat(descriptor); errors.Is(err, os.ErrNotExist) {
+			if _, err := vmdkfile.Create(mountpoint, imageID, storage.Size); err != nil {
+				return cleanupCreatedDataset(fmt.Errorf("failed_to_create_vmdk: %w", err))
+			}
+		} else if err != nil {
+			return cleanupCreatedDataset(fmt.Errorf("failed_to_stat_vmdk: %w", err))
 		}
 	}
 
@@ -659,6 +732,11 @@ func (s *Service) syncVMDisksWithDB(ctx context.Context, db *gorm.DB, rid uint) 
 			if err != nil {
 				return fmt.Errorf("failed_to_resolve_raw_storage_path: %w", err)
 			}
+		} else if storage.Type == vmModels.VMStorageTypeVMDK {
+			diskValue, err = s.resolveVMDKStoragePath(ctx, db, rid, storage)
+			if err != nil {
+				return fmt.Errorf("failed_to_resolve_vmdk_storage_path: %w", err)
+			}
 		} else if storage.Type == vmModels.VMStorageTypeZVol {
 			if storage.Dataset.Name != "" {
 				diskValue = "/dev/zvol/" + storage.Dataset.Name
@@ -762,6 +840,16 @@ func (s *Service) RemoveStorageXML(rid uint, storage vmModels.Storage) error {
 		filePath, err = s.FindISOByUUID(storage.DownloadUUID, true)
 		if err != nil {
 			return fmt.Errorf("failed_to_find_iso_by_uuid: %w", err)
+		}
+	} else if storage.Type == vmModels.VMStorageTypeVMDK {
+		filePath, err = s.resolveVMDKStoragePath(
+			context.Background(),
+			s.DB,
+			rid,
+			storage,
+		)
+		if err != nil {
+			return fmt.Errorf("failed_to_resolve_vmdk_storage_path: %w", err)
 		}
 	} else if storage.Type == vmModels.VMStorageTypeRaw {
 		filePath, err = s.resolveRawStorageImagePath(
@@ -915,7 +1003,7 @@ func (s *Service) destroyManagedStorageDataset(ctx context.Context, rid uint, st
 
 	var datasetType gzfs.DatasetType
 	switch storage.Type {
-	case vmModels.VMStorageTypeRaw:
+	case vmModels.VMStorageTypeRaw, vmModels.VMStorageTypeVMDK:
 		datasetType = gzfs.DatasetTypeFilesystem
 	case vmModels.VMStorageTypeZVol:
 		datasetType = gzfs.DatasetTypeVolume
@@ -946,7 +1034,7 @@ func (s *Service) destroyManagedStorageDataset(ctx context.Context, rid uint, st
 }
 
 func managedStorageDatasetForBackingDeletion(storage vmModels.Storage, rid uint) (string, error) {
-	if storage.Type != vmModels.VMStorageTypeRaw && storage.Type != vmModels.VMStorageTypeZVol {
+	if !storage.Type.IsManagedDisk() {
 		return "", fmt.Errorf("backing_deletion_not_supported: %s", storage.Type)
 	}
 	if rid == 0 || storage.ID == 0 {
@@ -965,8 +1053,11 @@ func managedStorageDatasetForBackingDeletion(storage vmModels.Storage, rid uint)
 	}
 
 	kind := "raw"
-	if storage.Type == vmModels.VMStorageTypeZVol {
+	switch storage.Type {
+	case vmModels.VMStorageTypeZVol:
 		kind = "zvol"
+	case vmModels.VMStorageTypeVMDK:
+		kind = "vmdk"
 	}
 	expected := fmt.Sprintf("%s/sylve/virtual-machines/%d/%s-%d", pool, rid, kind, storage.ID)
 	if actual := strings.TrimSpace(storage.Dataset.Name); actual != "" && actual != expected {
@@ -1583,10 +1674,13 @@ func (s *Service) storageNewTxWithState(
 	}
 
 	switch req.StorageType {
-	case libvirtServiceInterfaces.StorageTypeRaw, libvirtServiceInterfaces.StorageTypeZVOL:
-		if req.StorageType == libvirtServiceInterfaces.StorageTypeRaw {
+	case libvirtServiceInterfaces.StorageTypeRaw, libvirtServiceInterfaces.StorageTypeZVOL, libvirtServiceInterfaces.StorageTypeVMDK:
+		switch req.StorageType {
+		case libvirtServiceInterfaces.StorageTypeRaw:
 			storage.Type = vmModels.VMStorageTypeRaw
-		} else {
+		case libvirtServiceInterfaces.StorageTypeVMDK:
+			storage.Type = vmModels.VMStorageTypeVMDK
+		default:
 			storage.Type = vmModels.VMStorageTypeZVol
 		}
 		if err := tx.Create(&storage).Error; err != nil {
@@ -1605,8 +1699,12 @@ func (s *Service) storageNewTxWithState(
 			return fmt.Errorf("failed_to_create_vm_disk: %w", err)
 		}
 		var diskPath string
-		if storage.Type == vmModels.VMStorageTypeRaw {
-			diskPath, err = s.resolveRawStorageImagePath(ctx, tx, vm.RID, storage)
+		if storage.Type == vmModels.VMStorageTypeRaw || storage.Type == vmModels.VMStorageTypeVMDK {
+			if storage.Type == vmModels.VMStorageTypeVMDK {
+				diskPath, err = s.resolveVMDKStoragePath(ctx, tx, vm.RID, storage)
+			} else {
+				diskPath, err = s.resolveRawStorageImagePath(ctx, tx, vm.RID, storage)
+			}
 			if err != nil {
 				return err
 			}
@@ -1635,8 +1733,33 @@ func (s *Service) storageNewTxWithState(
 					return fmt.Errorf("failed_to_prepare_raw_import_file: %w", err)
 				}
 			}
+			if storage.Type == vmModels.VMStorageTypeVMDK {
+				base := strings.TrimSuffix(filepath.Base(diskPath), ".vmdk")
+				writePath = filepath.Join(filepath.Dir(diskPath), base+"-flat.vmdk")
+			}
 			if err := hooks.writeImage(ctx, req.ImageSourcePath, writePath, format); err != nil {
 				return err
+			}
+
+			if storage.Type == vmModels.VMStorageTypeVMDK {
+				info, statErr := os.Stat(writePath)
+				if statErr != nil {
+					return fmt.Errorf("failed_to_stat_imported_vmdk_extent: %w", statErr)
+				}
+				imported := info.Size()
+				if imported%512 != 0 {
+					imported += 512 - imported%512
+				}
+				if imported > storage.Size {
+					storage.Size = imported
+				}
+				if err := vmdkfile.Resize(diskPath, storage.Size); err != nil {
+					return fmt.Errorf("failed_to_resize_imported_vmdk: %w", err)
+				}
+				if err := tx.Save(&storage).Error; err != nil {
+					return fmt.Errorf("failed_to_save_imported_vmdk_size: %w", err)
+				}
+				state.storage = storage
 			}
 
 			if storage.Type == vmModels.VMStorageTypeRaw {
@@ -1777,7 +1900,8 @@ func (s *Service) CreateStorageFromImage(
 
 	switch req.StorageType {
 	case libvirtServiceInterfaces.StorageTypeRaw,
-		libvirtServiceInterfaces.StorageTypeZVOL:
+		libvirtServiceInterfaces.StorageTypeZVOL,
+		libvirtServiceInterfaces.StorageTypeVMDK:
 	default:
 		return nil, fmt.Errorf("invalid_storage_type: %s", req.StorageType)
 	}
@@ -1827,7 +1951,8 @@ func isStorageEmulationCompatible(
 ) bool {
 	switch storageType {
 	case libvirtServiceInterfaces.StorageTypeRaw,
-		libvirtServiceInterfaces.StorageTypeZVOL:
+		libvirtServiceInterfaces.StorageTypeZVOL,
+		libvirtServiceInterfaces.StorageTypeVMDK:
 		return emulation == libvirtServiceInterfaces.VirtIOStorageEmulation ||
 			emulation == libvirtServiceInterfaces.AHCIHDStorageEmulation ||
 			emulation == libvirtServiceInterfaces.NVMEStorageEmulation
@@ -2201,6 +2326,15 @@ func (s *Service) StorageUpdate(
 				}
 				if err := utils.CreateOrResizeFile(imagePath, newSize); err != nil {
 					return fmt.Errorf("failed_to_resize_raw_image_file: %w", err)
+				}
+				physicalSize = newSize
+			case vmModels.VMStorageTypeVMDK:
+				imagePath, err := s.resolveVMDKStoragePath(ctx, tx, vm.RID, updated)
+				if err != nil {
+					return err
+				}
+				if err := vmdkfile.Resize(imagePath, newSize); err != nil {
+					return fmt.Errorf("failed_to_resize_vmdk: %w", err)
 				}
 				physicalSize = newSize
 			case vmModels.VMStorageTypeZVol:

@@ -78,13 +78,13 @@ func newVMStorageCommand() *cli.Command {
 			{
 				Name:  "attach",
 				Usage: "Attach raw, ZVOL, ISO/image, or filesystem storage to a powered-off VM",
-				Description: "Types: raw, zvol, image (or its iso alias), filesystem. Emulation: virtio-blk, ahci-hd, ahci-cd, nvme; filesystem uses virtio-9p. " +
+				Description: "Types: raw, zvol, vmdk, image (or its iso alias), filesystem. Emulation: virtio-blk, ahci-hd, ahci-cd, nvme; filesystem uses virtio-9p. " +
 					"Use --size for new raw/ZVOL storage, --raw-path or --dataset-guid to import, --image-uuid for an image, and --dataset-guid with --filesystem-target for filesystem storage. " +
 					"A same-pool ZVOL import may move the source into Sylve's managed namespace. Requires the VM to be powered off.",
 				Flags: []cli.Flag{
 					&cli.BoolFlag{Name: "json", Usage: "output in JSON format"},
 					&cli.IntFlag{Name: "rid", Usage: "VM RID (1-9999)", Required: true},
-					&cli.StringFlag{Name: "type", Usage: "storage type: raw, zvol, image, iso, or filesystem", Required: true},
+					&cli.StringFlag{Name: "type", Usage: "storage type: raw, zvol, vmdk, image, iso, or filesystem", Required: true},
 					&cli.StringFlag{Name: "name", Usage: "storage attachment name", Required: true},
 					&cli.StringFlag{Name: "pool", Usage: "target ZFS pool for raw or ZVOL storage"},
 					&cli.StringFlag{Name: "size", Usage: "new raw or ZVOL size, for example 10GiB"},

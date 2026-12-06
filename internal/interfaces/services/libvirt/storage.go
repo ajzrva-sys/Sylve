@@ -17,6 +17,7 @@ type StorageType string
 const (
 	StorageTypeRaw        StorageType = "raw"
 	StorageTypeZVOL       StorageType = "zvol"
+	StorageTypeVMDK       StorageType = "vmdk"
 	StorageTypeDiskImage  StorageType = "image"
 	StorageTypeFilesystem StorageType = "filesystem"
 	StorageTypeNone       StorageType = "none"
@@ -69,7 +70,7 @@ type StorageAttachRequest struct {
 	UUID string `json:"downloadUUID"`
 
 	Pool        *string              `json:"pool"`
-	StorageType StorageType          `json:"storageType" binding:"required,oneof=raw zvol image filesystem"`
+	StorageType StorageType          `json:"storageType" binding:"required,oneof=raw zvol vmdk image filesystem"`
 	Emulation   StorageEmulationType `json:"emulation" binding:"required,oneof=virtio-blk virtio-9p ahci-hd ahci-cd nvme"`
 
 	Size         *int64 `json:"size"`
@@ -88,7 +89,7 @@ type CreateStorageFromImageRequest struct {
 	DownloadUUID string               `json:"downloadUUID" binding:"required"`
 	Name         string               `json:"name" binding:"required"`
 	Pool         string               `json:"pool" binding:"required"`
-	StorageType  StorageType          `json:"storageType" binding:"required,oneof=raw zvol"`
+	StorageType  StorageType          `json:"storageType" binding:"required,oneof=raw zvol vmdk"`
 	Size         *int64               `json:"size"`
 	RecordSize   *int                 `json:"recordSize"`
 	VolBlockSize *int                 `json:"volBlockSize"`

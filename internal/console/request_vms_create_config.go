@@ -439,7 +439,7 @@ func validateVMCreateCoreRequest(
 	switch request.StorageType {
 	case libvirtServiceInterfaces.StorageTypeNone:
 		if overrides.StoragePool != nil || overrides.StorageSize != nil || overrides.StorageEmulation != nil {
-			return libvirtServiceInterfaces.CreateVMRequest{}, fmt.Errorf("storage pool, size, and emulation require storage-type raw or zvol")
+			return libvirtServiceInterfaces.CreateVMRequest{}, fmt.Errorf("storage pool, size, and emulation require storage-type raw, zvol, or vmdk")
 		}
 		storageExplicitlyCleared := overrides.StorageType != nil
 		if !storageExplicitlyCleared && (strings.TrimSpace(request.StoragePool) != "" || request.StorageSize != nil) {
@@ -448,7 +448,7 @@ func validateVMCreateCoreRequest(
 		request.StoragePool = ""
 		request.StorageSize = nil
 		request.StorageEmulationType = libvirtServiceInterfaces.VirtIOStorageEmulation
-	case libvirtServiceInterfaces.StorageTypeRaw, libvirtServiceInterfaces.StorageTypeZVOL:
+	case libvirtServiceInterfaces.StorageTypeRaw, libvirtServiceInterfaces.StorageTypeZVOL, libvirtServiceInterfaces.StorageTypeVMDK:
 		request.StoragePool = strings.TrimSpace(request.StoragePool)
 		if request.StoragePool == "" {
 			return libvirtServiceInterfaces.CreateVMRequest{}, fmt.Errorf("storage-pool is required for %s storage", request.StorageType)
@@ -467,7 +467,7 @@ func validateVMCreateCoreRequest(
 			return libvirtServiceInterfaces.CreateVMRequest{}, fmt.Errorf("storage-emulation must be virtio-blk, ahci-hd, or nvme")
 		}
 	default:
-		return libvirtServiceInterfaces.CreateVMRequest{}, fmt.Errorf("storage-type must be none, raw, or zvol")
+		return libvirtServiceInterfaces.CreateVMRequest{}, fmt.Errorf("storage-type must be none, raw, zvol, or vmdk")
 	}
 
 	if overrides.Switch != nil && strings.TrimSpace(*overrides.Switch) == "" {

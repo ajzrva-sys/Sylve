@@ -187,7 +187,17 @@ func (h *Handler) Action(c *gin.Context) {
 		return
 	}
 	var extra any
-	if decoder.Decode(&extra) != io.EOF || len(fields) != 4 || fields["operation_uuid"] == nil || fields["action"] == nil || fields["expected_generation"] == nil || fields["expected_instance_uuid"] == nil {
+	required := fields["operation_uuid"] != nil && fields["action"] != nil && fields["expected_generation"] != nil && fields["expected_instance_uuid"] != nil
+	for name := range fields {
+		switch name {
+		case "operation_uuid", "action", "expected_generation", "expected_instance_uuid", "cpu_hotadd_max":
+		default:
+			respondError(c, http.StatusBadRequest, "invalid_request_body")
+			return
+		}
+	}
+	capacityOnly := len(fields) == 5 && string(fields["action"]) == `"cpu-capacity"` && fields["cpu_hotadd_max"] != nil
+	if decoder.Decode(&extra) != io.EOF || !required || (len(fields) != 4 && !capacityOnly) {
 		respondError(c, http.StatusBadRequest, "invalid_request_body")
 		return
 	}

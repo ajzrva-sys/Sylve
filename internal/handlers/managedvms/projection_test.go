@@ -120,9 +120,9 @@ func TestInventoryProjectionAllowlist(t *testing.T) {
 	assertExactKeys(t, fullInventory(), []string{
 		"enabled", "vms",
 		"vms.uuid", "vms.name", "vms.configGeneration", "vms.profile",
-		"vms.vcpus", "vms.ramBytes",
+		"vms.vcpus", "vms.cpuOnline", "vms.cpuHotaddMax", "vms.ramBytes",
 		"vms.state", "vms.instanceUuid", "vms.observedAt", "vms.fresh",
-		"vms.startEligible", "vms.shutdownEligible", "vms.eligibilityReason",
+		"vms.prepared", "vms.startEligible", "vms.shutdownEligible", "vms.cpuHotaddEligible", "vms.cpuHotaddReason", "vms.eligibilityReason",
 		"vms.currentOperation",
 		"vms.currentOperation.uuid", "vms.currentOperation.action",
 		"vms.currentOperation.phase", "vms.currentOperation.createdAt",
@@ -164,13 +164,13 @@ func TestDetailProjectionAllowlist(t *testing.T) {
 	}
 
 	assertExactKeys(t, detail, []string{
-		"uuid", "name", "configGeneration", "profile", "vcpus", "ramBytes",
+		"uuid", "name", "configGeneration", "profile", "vcpus", "cpuOnline", "cpuHotaddMax", "ramBytes",
 		"definitionReadable", "definitionReason",
 		"observation",
 		"observation.available", "observation.reason",
 		"observation.state", "observation.instanceUuid",
 		"observation.observedAt", "observation.fresh",
-		"startEligible", "shutdownEligible", "eligibilityReason",
+		"prepared", "startEligible", "shutdownEligible", "cpuHotaddEligible", "cpuHotaddReason", "eligibilityReason",
 		"currentOperation",
 		"currentOperation.uuid", "currentOperation.action",
 		"currentOperation.phase", "currentOperation.createdAt",

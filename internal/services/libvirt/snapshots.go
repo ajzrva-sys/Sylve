@@ -604,7 +604,7 @@ func resolveVMRootDatasets(vm *vmModels.VM) ([]string, error) {
 
 	rootsByName := make(map[string]struct{})
 	for _, storage := range vm.Storages {
-		if storage.Type != vmModels.VMStorageTypeRaw && storage.Type != vmModels.VMStorageTypeZVol {
+		if !storage.Type.IsManagedDisk() {
 			continue
 		}
 

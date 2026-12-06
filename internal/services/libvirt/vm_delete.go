@@ -402,7 +402,7 @@ func buildVMStorageRemovalPlan(
 		}
 
 		switch storage.Type {
-		case vmModels.VMStorageTypeRaw, vmModels.VMStorageTypeZVol:
+		case vmModels.VMStorageTypeRaw, vmModels.VMStorageTypeZVol, vmModels.VMStorageTypeVMDK:
 			datasetName := vmManagedStorageDatasetForRemoval(storage, vm.RID)
 			preserve := shouldPreserveVMStorageRootDataset(storage.Type, deleteRawDisks, deleteVolumes)
 			if preserve {
@@ -424,7 +424,7 @@ func buildVMStorageRemovalPlan(
 				continue
 			}
 			deleteSet[datasetName] = struct{}{}
-			if storage.Type == vmModels.VMStorageTypeRaw {
+			if storage.Type == vmModels.VMStorageTypeRaw || storage.Type == vmModels.VMStorageTypeVMDK {
 				appendUniqueString(&plan.deleteRawDatasets, datasetName)
 			} else {
 				appendUniqueString(&plan.deleteZVOLDatasets, datasetName)
@@ -584,6 +584,8 @@ func vmManagedStorageDatasetForRemoval(storage vmModels.Storage, rid uint) strin
 	switch storage.Type {
 	case vmModels.VMStorageTypeRaw:
 		return fmt.Sprintf("%s/raw-%d", rootDataset, storage.ID)
+	case vmModels.VMStorageTypeVMDK:
+		return fmt.Sprintf("%s/vmdk-%d", rootDataset, storage.ID)
 	case vmModels.VMStorageTypeZVol:
 		return fmt.Sprintf("%s/zvol-%d", rootDataset, storage.ID)
 	default:

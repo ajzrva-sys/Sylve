@@ -44,7 +44,7 @@ export function isValidCreateData(
 		return false;
 	}
 
-	if (modal.storage.type === 'raw' || modal.storage.type === 'zvol') {
+	if (modal.storage.type === 'raw' || modal.storage.type === 'zvol' || modal.storage.type === 'vmdk') {
 		if (!modal.storage.pool || modal.storage.pool.length < 1) {
 			toast.error('No ZFS pool selected', toastConfig);
 			return false;

@@ -345,6 +345,10 @@ func (s *Service) writeVMJsonWithDB(db *gorm.DB, rid uint) error {
 			if id := storageIDFromDataset(vm.Storages[i].Dataset.Name, "raw"); id != 0 {
 				vm.Storages[i].ID = uint(id)
 			}
+		case vmModels.VMStorageTypeVMDK:
+			if id := storageIDFromDataset(vm.Storages[i].Dataset.Name, "vmdk"); id != 0 {
+				vm.Storages[i].ID = uint(id)
+			}
 		case vmModels.VMStorageTypeZVol:
 			if id := storageIDFromDataset(vm.Storages[i].Dataset.Name, "zvol"); id != 0 {
 				vm.Storages[i].ID = uint(id)
@@ -444,7 +448,7 @@ func (s *Service) resolveVMJSONOutputDirectory(
 		if vmStoragePoolName(storage) != pool {
 			continue
 		}
-		if storage.Type == vmModels.VMStorageTypeRaw || storage.Type == vmModels.VMStorageTypeZVol {
+		if storage.Type.IsManagedDisk() {
 			datasetName = fmt.Sprintf("%s/%d", datasetName, vm.RID)
 			appendRID = false
 			break

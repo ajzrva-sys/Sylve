@@ -1,7 +1,7 @@
 import type { VMStorageEmulationType } from '$lib/types/vm/vm';
 
 export type StorageIntent = 'empty' | 'from-image' | 'media' | 'filesystem' | 'advanced';
-export type StorageDiskType = 'raw' | 'zvol' | 'image' | 'filesystem';
+export type StorageDiskType = 'raw' | 'zvol' | 'vmdk' | 'image' | 'filesystem';
 export type StorageEmulation = VMStorageEmulationType;
 export type WritableStorageEmulation = Exclude<StorageEmulation, 'ahci-cd' | 'virtio-9p'>;
 
@@ -77,7 +77,8 @@ export const primaryIntents: StorageIntent[] = ['empty', 'from-image', 'media', 
 
 export const backingOptions = [
 	{ value: 'zvol', label: 'ZFS Volume' },
-	{ value: 'raw', label: 'RAW file' }
+	{ value: 'raw', label: 'RAW file' },
+	{ value: 'vmdk', label: 'VMDK' }
 ];
 
 export const writableEmulationOptions = [
@@ -140,6 +141,8 @@ export function backingLabel(value: StorageDiskType): string {
 			return 'ZFS Volume';
 		case 'raw':
 			return 'RAW file';
+		case 'vmdk':
+			return 'VMDK';
 		case 'image':
 			return 'Downloader media';
 		case 'filesystem':

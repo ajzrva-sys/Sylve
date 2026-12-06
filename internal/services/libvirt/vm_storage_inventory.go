@@ -89,7 +89,7 @@ func DescribeVMStorage(rid uint, storage vmModels.Storage) VMStorageInfo {
 	}
 
 	switch storage.Type {
-	case vmModels.VMStorageTypeRaw:
+	case vmModels.VMStorageTypeRaw, vmModels.VMStorageTypeVMDK:
 		info.Backing = vmManagedStorageDatasetForRemoval(storage, rid)
 		info.Ownership = VMStorageOwnershipManaged
 		info.DeleteWithVMFlag = "--delete-raw-disks"

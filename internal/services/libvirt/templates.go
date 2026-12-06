@@ -28,6 +28,7 @@ import (
 	"github.com/alchemillahq/sylve/internal/logger"
 	networkAttachment "github.com/alchemillahq/sylve/internal/network/attachment"
 	"github.com/alchemillahq/sylve/pkg/utils"
+	"github.com/alchemillahq/sylve/pkg/vmdkfile"
 	"gopkg.in/yaml.v3"
 	"gorm.io/gorm"
 )
@@ -52,6 +53,8 @@ func vmTemplateStoragePrefix(storageType vmModels.VMStorageType) (string, error)
 	switch storageType {
 	case vmModels.VMStorageTypeRaw:
 		return "raw", nil
+	case vmModels.VMStorageTypeVMDK:
+		return "vmdk", nil
 	case vmModels.VMStorageTypeZVol:
 		return "zvol", nil
 	default:
@@ -258,7 +261,7 @@ func (s *Service) resolveSwitchID(switchName, switchType string) (uint, error) {
 }
 
 func vmStorageSourceDatasetName(storage vmModels.Storage, rid uint) (string, error) {
-	if storage.Type != vmModels.VMStorageTypeRaw && storage.Type != vmModels.VMStorageTypeZVol {
+	if !storage.Type.IsManagedDisk() {
 		return "", fmt.Errorf("storage_type_not_cloneable: %s", storage.Type)
 	}
 
@@ -621,7 +624,7 @@ func (s *Service) preflightVMTemplateResources(
 	targetRootDatasets := make(map[string]struct{})
 
 	for _, storage := range template.Storages {
-		if storage.Type != vmModels.VMStorageTypeRaw && storage.Type != vmModels.VMStorageTypeZVol {
+		if !storage.Type.IsManagedDisk() {
 			continue
 		}
 		sourceID := storage.SourceStorageID
@@ -816,6 +819,15 @@ func (s *Service) cloneStorageDatasetFromTemplate(
 	clonedDS, err := snapshot.SendToDataset(ctx, targetDataset, false)
 	if err != nil {
 		return fmt.Errorf("failed_to_clone_template_storage_dataset: %w", err)
+	}
+
+	if clone.CreatedStorage.Type == vmModels.VMStorageTypeVMDK {
+		if err := vmdkfile.RenameID(clonedDS.Mountpoint, clone.TemplateStorage.SourceStorageID, clone.CreatedStorage.ID); err != nil {
+			cleanupCtx, cancel := vmTemplateCleanupContext(ctx)
+			_ = clonedDS.Destroy(cleanupCtx, true, false)
+			cancel()
+			return fmt.Errorf("failed_to_rename_cloned_vmdk: %w", err)
+		}
 	}
 
 	if clone.CreatedStorage.Type == vmModels.VMStorageTypeRaw {
@@ -1021,7 +1033,7 @@ func (s *Service) createVMFromTemplateTarget(
 			})
 
 			for _, storage := range templateStorages {
-				if storage.Type != vmModels.VMStorageTypeRaw && storage.Type != vmModels.VMStorageTypeZVol {
+				if !storage.Type.IsManagedDisk() {
 					continue
 				}
 
@@ -1172,7 +1184,7 @@ func (s *Service) PreflightConvertVMToTemplate(
 	requiredByPool := make(map[string]uint64)
 
 	for _, storage := range vm.Storages {
-		if storage.Type != vmModels.VMStorageTypeRaw && storage.Type != vmModels.VMStorageTypeZVol {
+		if !storage.Type.IsManagedDisk() {
 			continue
 		}
 
@@ -1309,7 +1321,7 @@ func (s *Service) ConvertVMToTemplate(
 
 	templateStorages := make([]vmModels.VMTemplateStorage, 0)
 	for _, storage := range vm.Storages {
-		if storage.Type != vmModels.VMStorageTypeRaw && storage.Type != vmModels.VMStorageTypeZVol {
+		if !storage.Type.IsManagedDisk() {
 			continue
 		}
 
@@ -1521,7 +1533,7 @@ func (s *Service) DeleteVMTemplate(ctx context.Context, templateID uint) error {
 func (s *Service) sourceVMStoragesForTemplate(vm vmModels.VM) []vmModels.Storage {
 	out := make([]vmModels.Storage, 0, len(vm.Storages))
 	for _, storage := range vm.Storages {
-		if storage.Type == vmModels.VMStorageTypeRaw || storage.Type == vmModels.VMStorageTypeZVol {
+		if storage.Type.IsManagedDisk() {
 			out = append(out, storage)
 		}
 	}

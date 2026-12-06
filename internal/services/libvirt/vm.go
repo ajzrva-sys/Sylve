@@ -389,11 +389,11 @@ func (s *Service) validateCreate(data libvirtServiceInterfaces.CreateVMRequest, 
 		return fmt.Errorf("invalid_description")
 	}
 
-	if data.StorageType == "raw" && (data.StorageSize == nil || *data.StorageSize < 1024*1024*128) {
+	if (data.StorageType == "raw" || data.StorageType == "vmdk") && (data.StorageSize == nil || *data.StorageSize < 1024*1024*128) {
 		return fmt.Errorf("disk_size_must_be_greater_than_128mb")
 	}
 
-	if (data.StorageType == "raw" || data.StorageType == "zvol") && (data.StoragePool == "") {
+	if (data.StorageType == "raw" || data.StorageType == "zvol" || data.StorageType == "vmdk") && (data.StoragePool == "") {
 		noun := "filesystem"
 		if data.StorageType == "zvol" {
 			noun = "volume"
@@ -1209,7 +1209,7 @@ func (s *Service) RemoveVM(rid uint, cleanUpMacs bool, deleteRawDisks bool, dele
 
 func shouldPreserveVMStorageRootDataset(storageType vmModels.VMStorageType, deleteRawDisks bool, deleteVolumes bool) bool {
 	switch storageType {
-	case vmModels.VMStorageTypeRaw:
+	case vmModels.VMStorageTypeRaw, vmModels.VMStorageTypeVMDK:
 		return !deleteRawDisks
 	case vmModels.VMStorageTypeZVol:
 		return !deleteVolumes

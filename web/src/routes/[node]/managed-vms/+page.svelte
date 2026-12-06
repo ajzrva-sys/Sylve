@@ -190,7 +190,7 @@
 			name: vm.name,
 			href: `/${currentHostname}/managed-vms/${vm.uuid}`,
 			state: vm.state,
-			vcpus: vm.vcpus,
+			vcpus: vm.cpuHotaddMax > 0 ? `${vm.cpuOnline}/${vm.cpuHotaddMax}` : vm.cpuOnline,
 			ramBytes: vm.ramBytes,
 			fresh: vm.fresh,
 			observedAt: vm.observedAt,

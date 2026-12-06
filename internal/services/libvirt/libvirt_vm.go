@@ -131,6 +131,17 @@ func (s *Service) CreateVmXML(vm vmModels.VM, vmPath string) (string, error) {
 				if err != nil {
 					return "", fmt.Errorf("failed_to_resolve_raw_storage_path: %w", err)
 				}
+			} else if storage.Type == vmModels.VMStorageTypeVMDK {
+				var err error
+				disk, err = s.resolveVMDKStoragePath(
+					context.Background(),
+					s.DB,
+					vm.RID,
+					storage,
+				)
+				if err != nil {
+					return "", fmt.Errorf("failed_to_resolve_vmdk_storage_path: %w", err)
+				}
 			} else if storage.Type == vmModels.VMStorageTypeZVol {
 				if storage.Dataset.Name != "" {
 					disk = "/dev/zvol/" + storage.Dataset.Name
@@ -421,8 +432,7 @@ func (s *Service) CreateLvVm(id int, ctx context.Context) error {
 
 	if len(vm.Storages) > 0 {
 		for _, storage := range vm.Storages {
-			if storage.Type == vmModels.VMStorageTypeRaw ||
-				storage.Type == vmModels.VMStorageTypeZVol {
+			if storage.Type.IsManagedDisk() {
 				err = s.CreateStorageParent(vm.RID, storage.Pool, ctx)
 				if err != nil {
 					return fmt.Errorf("failed_to_create_storage_parent: %w", err)

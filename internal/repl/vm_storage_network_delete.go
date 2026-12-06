@@ -135,7 +135,7 @@ func handleVMStorage(ctx *Context, args []string, jsonMode bool) {
 	if len(args) == 0 {
 		printSubHelp(ctx, "vms storage", []cmdHelp{
 			{"list <rid>", "List storage and ownership information"},
-			{"attach <rid> --type <raw|zvol|image|iso|filesystem> --name <name> [options]", "Attach storage; ISO is an image alias and the VM must be powered off"},
+			{"attach <rid> --type <raw|zvol|vmdk|image|iso|filesystem> --name <name> [options]", "Attach storage; ISO is an image alias and the VM must be powered off"},
 			{"edit <rid> <storage_id> [options]", "Edit storage; VM must be powered off"},
 			{"resize <rid> <storage_id> --size <size>", "Grow raw or ZVOL storage; VM must be powered off"},
 			{"detach <rid> <storage_id>", "Detach and retain backing; VM must be powered off"},

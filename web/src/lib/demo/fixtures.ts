@@ -2851,7 +2851,7 @@ export async function handleDemoRequest<T = unknown>(
 		if (method === 'DELETE') {
 			const storage = found.vm.storages![index];
 			const deleteBacking = parsed.searchParams.get('deleteBacking') === 'true';
-			if (deleteBacking && storage.type !== 'raw' && storage.type !== 'zvol') {
+			if (deleteBacking && storage.type !== 'raw' && storage.type !== 'vmdk' && storage.type !== 'zvol') {
 				return failure(
 					'backing_deletion_not_supported',
 					'Backing deletion is only available for managed RAW and ZVOL disks.',

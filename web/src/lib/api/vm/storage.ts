@@ -20,7 +20,7 @@ type MediaStorageAttachBase = StorageAttachBase & {
 export type StorageAttachRequest =
 	| (WritableStorageAttachBase & {
 			attachType: 'new';
-			storageType: 'raw' | 'zvol';
+			storageType: 'raw' | 'zvol' | 'vmdk';
 			pool: string;
 			size: number;
 	  })
@@ -54,7 +54,7 @@ export type StorageFromImageRequest = {
 	downloadUUID: string;
 	name: string;
 	pool: string;
-	storageType: 'raw' | 'zvol';
+	storageType: 'raw' | 'zvol' | 'vmdk';
 	size?: number;
 	recordSize?: number;
 	volBlockSize?: number;

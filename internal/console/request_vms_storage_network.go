@@ -106,9 +106,9 @@ func BuildVMStorageAttachRequest(input VMStorageAttachInput) (libvirtServiceInte
 	}
 
 	switch storageType {
-	case libvirtServiceInterfaces.StorageTypeRaw:
+	case libvirtServiceInterfaces.StorageTypeRaw, libvirtServiceInterfaces.StorageTypeVMDK:
 		if pool == "" {
-			return libvirtServiceInterfaces.StorageAttachRequest{}, fmt.Errorf("pool is required for raw storage")
+			return libvirtServiceInterfaces.StorageAttachRequest{}, fmt.Errorf("pool is required for %s storage", storageType)
 		}
 		if err := forbid(datasetGUID != "", "dataset-guid", "raw"); err != nil {
 			return libvirtServiceInterfaces.StorageAttachRequest{}, err
@@ -118,6 +118,9 @@ func BuildVMStorageAttachRequest(input VMStorageAttachInput) (libvirtServiceInte
 		}
 		if err := forbid(filesystemTarget != "" || input.ReadOnly != nil, "filesystem options", "raw"); err != nil {
 			return libvirtServiceInterfaces.StorageAttachRequest{}, err
+		}
+		if storageType == libvirtServiceInterfaces.StorageTypeVMDK && rawPath != "" {
+			return libvirtServiceInterfaces.StorageAttachRequest{}, fmt.Errorf("raw-path is incompatible with vmdk storage")
 		}
 		if rawPath != "" {
 			if sizeText != "" {
@@ -300,6 +303,8 @@ func parseVMStorageType(value string) (libvirtServiceInterfaces.StorageType, err
 	switch strings.ToLower(strings.TrimSpace(value)) {
 	case string(libvirtServiceInterfaces.StorageTypeRaw):
 		return libvirtServiceInterfaces.StorageTypeRaw, nil
+	case string(libvirtServiceInterfaces.StorageTypeVMDK):
+		return libvirtServiceInterfaces.StorageTypeVMDK, nil
 	case string(libvirtServiceInterfaces.StorageTypeZVOL):
 		return libvirtServiceInterfaces.StorageTypeZVOL, nil
 	case string(libvirtServiceInterfaces.StorageTypeDiskImage), "iso":
@@ -307,7 +312,7 @@ func parseVMStorageType(value string) (libvirtServiceInterfaces.StorageType, err
 	case string(libvirtServiceInterfaces.StorageTypeFilesystem):
 		return libvirtServiceInterfaces.StorageTypeFilesystem, nil
 	default:
-		return "", fmt.Errorf("type must be raw, zvol, image, iso, or filesystem")
+		return "", fmt.Errorf("type must be raw, zvol, vmdk, image, iso, or filesystem")
 	}
 }
 

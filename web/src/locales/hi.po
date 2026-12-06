@@ -15,6 +15,7 @@ msgstr "नहीं मिला"
 #: src/routes/[node]/+layout.svelte
 #: src/routes/[node]/+layout.svelte
 #: src/routes/[node]/+layout.svelte
+#: src/routes/[node]/+layout.svelte
 #: src/routes/[node]/managed-vms/[vmUuid]/+page.svelte
 #: src/routes/datacenter/+layout.svelte
 msgid "Summary"
@@ -19671,4 +19672,85 @@ msgstr ""
 
 #: src/routes/[node]/managed-vms/[vmUuid]/+page.svelte
 msgid "Operation history is incomplete. Readable records are shown; power actions are disabled."
+msgstr ""
+
+#: src/lib/components/custom/Samba/Share.svelte
+msgid "Extra share configuration cannot contain section headers or null bytes"
+msgstr ""
+
+#: src/lib/components/custom/Samba/Share.svelte
+msgid "Extra Share Configuration"
+msgstr ""
+
+#: src/lib/components/custom/Samba/Share.svelte
+msgid "One directive per line, without a [share] header. Appended after managed settings and checked with testparm."
+msgstr ""
+
+#: src/lib/components/custom/Samba/Share.svelte
+msgid "Extra directives can override generated Samba settings. They do not change filesystem ACLs or configure AD membership and identity mapping."
+msgstr ""
+
+#: src/routes/[node]/managed-vms/[vmUuid]/+page.svelte
+msgid "CPU add"
+msgstr ""
+
+#: src/routes/[node]/managed-vms/[vmUuid]/+page.svelte
+#: src/routes/[node]/managed-vms/[vmUuid]/+page.svelte
+#: src/routes/[node]/managed-vms/[vmUuid]/+page.svelte
+msgid "Prepare"
+msgstr ""
+
+#: src/routes/[node]/managed-vms/[vmUuid]/+page.svelte
+msgid "CPU capacity"
+msgstr ""
+
+#: src/routes/[node]/managed-vms/[vmUuid]/+page.svelte
+msgid "This guest is already prepared"
+msgstr ""
+
+#: src/routes/[node]/managed-vms/[vmUuid]/+page.svelte
+msgid "Prepare disks, network, and CPU hot-add"
+msgstr ""
+
+#. 0: detail.cpuOnline
+#: src/routes/[node]/managed-vms/[vmUuid]/+page.svelte
+msgid "Publish vCPU {0}"
+msgstr ""
+
+#: src/routes/[node]/managed-vms/[vmUuid]/+page.svelte
+#: src/routes/[node]/managed-vms/[vmUuid]/+page.svelte
+msgid "Add CPU"
+msgstr ""
+
+#: src/routes/[node]/managed-vms/[vmUuid]/+page.svelte
+msgid "CPU hot-add capacity"
+msgstr ""
+
+#: src/routes/[node]/managed-vms/[vmUuid]/+page.svelte
+#: src/routes/[node]/managed-vms/[vmUuid]/+page.svelte
+msgid "Set capacity"
+msgstr ""
+
+#. 0: detail.name
+#: src/routes/[node]/managed-vms/[vmUuid]/+page.svelte
+msgid "Add a CPU to {0}?"
+msgstr ""
+
+#. 0: detail.name
+#: src/routes/[node]/managed-vms/[vmUuid]/+page.svelte
+msgid "Prepare {0}?"
+msgstr ""
+
+#. 0: detail.name
+#: src/routes/[node]/managed-vms/[vmUuid]/+page.svelte
+msgid "Set CPU capacity for {0}?"
+msgstr ""
+
+#. 0: detail.name; 1: capacity
+#: src/routes/[node]/managed-vms/[vmUuid]/+page.svelte
+msgid "The hot-add capacity for \"{0}\" becomes {1}. The guest is stopped, so the next start uses that capacity."
+msgstr ""
+
+#: src/lib/components/custom/VM/Create/Storage.svelte
+msgid "A VMDK descriptor and flat extent that bhyve opens directly"
 msgstr ""

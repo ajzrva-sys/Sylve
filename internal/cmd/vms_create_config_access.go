@@ -22,7 +22,7 @@ func newVMCreateCommand() *cli.Command {
 	return &cli.Command{
 		Name:        "create",
 		Usage:       "Create a VM from common flags or a complete JSON request",
-		Description: "Without --file, --rid and --name are required; CPU defaults to 1/1/1, RAM to 1GiB, storage and networking to none, VNC and autostart to disabled, and clock to UTC. With --file, explicitly supplied flags override matching JSON fields. Storage types: none, raw, zvol. Network emulation: virtio or e1000. Time offset: utc or localtime. Input files are read on the Sylve host; absolute paths are recommended.",
+		Description: "Without --file, --rid and --name are required; CPU defaults to 1/1/1, RAM to 1GiB, storage and networking to none, VNC and autostart to disabled, and clock to UTC. With --file, explicitly supplied flags override matching JSON fields. Storage types: none, raw, zvol, vmdk. Network emulation: virtio or e1000. Time offset: utc or localtime. Input files are read on the Sylve host; absolute paths are recommended.",
 		Flags: []cli.Flag{
 			&cli.BoolFlag{Name: "json", Usage: "output in JSON format"},
 			&cli.StringFlag{Name: "file", Usage: "optional complete strict CreateVMRequest JSON file"},

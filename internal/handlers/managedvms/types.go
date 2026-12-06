@@ -50,11 +50,14 @@ const (
 	OperationReconciled       OperationPhase = "reconciled"
 )
 
-// ValidPowerActions are the only actions a request may name. Scheduling and
-// other knobs are deliberately not part of this release.
+// ValidPowerActions are the only actions a request may name. cpu-add publishes
+// the next dormant vCPU on a running guest. It does not change placement.
 var ValidPowerActions = map[string]struct{}{
-	"start":    {},
-	"shutdown": {},
+	"start":        {},
+	"shutdown":     {},
+	"cpu-add":      {},
+	"prepare":      {},
+	"cpu-capacity": {},
 }
 
 // The projection types below are the browser-visible allowlist. They carry
@@ -80,13 +83,18 @@ type ManagedVMSummary struct {
 	ConfigGeneration  uint64                   `json:"configGeneration"`
 	Profile           string                   `json:"profile"`
 	VCPUs             int                      `json:"vcpus"`
+	CPUOnline         int                      `json:"cpuOnline"`
+	CPUHotaddMax      int                      `json:"cpuHotaddMax"`
 	RAMBytes          uint64                   `json:"ramBytes"`
 	State             RuntimeState             `json:"state"`
 	InstanceUUID      string                   `json:"instanceUuid"`
 	ObservedAt        *time.Time               `json:"observedAt"`
 	Fresh             bool                     `json:"fresh"`
+	Prepared          bool                     `json:"prepared"`
 	StartEligible     bool                     `json:"startEligible"`
 	ShutdownEligible  bool                     `json:"shutdownEligible"`
+	CPUHotaddEligible bool                     `json:"cpuHotaddEligible"`
+	CPUHotaddReason   string                   `json:"cpuHotaddReason"`
 	EligibilityReason string                   `json:"eligibilityReason"`
 	CurrentOperation  *ManagedOperationSummary `json:"currentOperation"`
 }
@@ -111,12 +119,17 @@ type ManagedVMDetail struct {
 	ConfigGeneration   uint64                   `json:"configGeneration"`
 	Profile            string                   `json:"profile"`
 	VCPUs              int                      `json:"vcpus"`
+	CPUOnline          int                      `json:"cpuOnline"`
+	CPUHotaddMax       int                      `json:"cpuHotaddMax"`
 	RAMBytes           uint64                   `json:"ramBytes"`
 	DefinitionReadable bool                     `json:"definitionReadable"`
 	DefinitionReason   string                   `json:"definitionReason"`
 	Observation        ManagedObservation       `json:"observation"`
+	Prepared           bool                     `json:"prepared"`
 	StartEligible      bool                     `json:"startEligible"`
 	ShutdownEligible   bool                     `json:"shutdownEligible"`
+	CPUHotaddEligible  bool                     `json:"cpuHotaddEligible"`
+	CPUHotaddReason    string                   `json:"cpuHotaddReason"`
 	EligibilityReason  string                   `json:"eligibilityReason"`
 	CurrentOperation   *ManagedOperationSummary `json:"currentOperation"`
 }
@@ -151,6 +164,7 @@ type ManagedActionRequest struct {
 	Action               string  `json:"action"`
 	ExpectedGeneration   uint64  `json:"expected_generation"`
 	ExpectedInstanceUUID *string `json:"expected_instance_uuid"`
+	CPUHotaddMax         *int    `json:"cpu_hotadd_max,omitempty"`
 }
 
 // Sentinel errors returned by manager client implementations. The handlers

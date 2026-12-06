@@ -718,6 +718,8 @@ func (s *Service) normalizeRestoredVMStorages(
 			switch cleaned.Type {
 			case vmModels.VMStorageTypeRaw:
 				datasetName = fmt.Sprintf("%s/sylve/virtual-machines/%d/raw-%d", cleaned.Pool, rid, originalID)
+			case vmModels.VMStorageTypeVMDK:
+				datasetName = fmt.Sprintf("%s/sylve/virtual-machines/%d/vmdk-%d", cleaned.Pool, rid, originalID)
 			case vmModels.VMStorageTypeZVol:
 				datasetName = fmt.Sprintf("%s/sylve/virtual-machines/%d/zvol-%d", cleaned.Pool, rid, originalID)
 			case vmModels.VMStorageTypeFilesystem:

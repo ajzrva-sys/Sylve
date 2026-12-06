@@ -43,6 +43,8 @@
 				return ['ZFS Volume', 'Block devices managed by ZFS'];
 			case 'raw':
 				return ['Raw Disk', 'Disk images that can be used with any filesystem'];
+			case 'vmdk':
+				return ['VMDK', 'A VMDK descriptor and flat extent that bhyve opens directly'];
 			case 'none':
 				return ['No Storage', 'No storage will be allocated for this virtual machine'];
 			default:
@@ -134,7 +136,7 @@
 <div class="flex flex-col gap-4 p-4">
 	<RadioGroup.Root bind:value={type} class="border p-2">
 		<ScrollArea orientation="vertical" class="h-52 w-full max-w-full">
-			{#each ['zvol', 'raw', 'none'] as storageType (storageType)}
+			{#each ['zvol', 'raw', 'vmdk', 'none'] as storageType (storageType)}
 				{@render radioItem(storageType)}
 			{/each}
 		</ScrollArea>
